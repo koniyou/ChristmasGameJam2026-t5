@@ -56,6 +56,8 @@ public class BallShooter : MonoBehaviour
         Vector3 spawnPosition =
             ray.origin + ray.direction * spawnDistance;
 
+        Debug.Log("ボール生成位置：" + spawnPosition);
+
         currentBall = Instantiate(
             ballPrefab,
             spawnPosition,
@@ -135,5 +137,12 @@ public class BallShooter : MonoBehaviour
         Gizmos.DrawWireCube(Vector3.zero, size);
 
         Gizmos.matrix = oldMatrix;
+
+        Gizmos.color = Color.yellow;
+
+        Gizmos.DrawWireSphere(
+            transform.position + transform.forward * spawnDistance,
+            0.3f
+        );
     }
 }
