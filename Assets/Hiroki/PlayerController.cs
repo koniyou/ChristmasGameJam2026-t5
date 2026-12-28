@@ -44,10 +44,14 @@ public class PlayerController : MonoBehaviour
 
     private void Update()
     {
+        if (trackRunner == null || !trackRunner.RaceStarted)
+        {
+            return;
+        }
+
         MoveSideways();
         ControlSpeed();
     }
-
     // 左右移動
     private void MoveSideways()
     {

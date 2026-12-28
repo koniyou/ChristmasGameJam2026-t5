@@ -65,6 +65,10 @@ public class COMController : MonoBehaviour
 
     private void Update()
     {
+        if (trackRunner == null || !trackRunner.RaceStarted)
+        {
+            return;
+        }
         if (!initialized)
         {
             trackRunner.SetLateralOffset(

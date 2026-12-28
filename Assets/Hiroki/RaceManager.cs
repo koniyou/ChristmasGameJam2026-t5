@@ -1,23 +1,32 @@
 
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using TMPro;
 using System.Collections.Generic;
 
 public class RaceManager : MonoBehaviour
 {
+    [Header("走者")]
     [SerializeField] private TrackRunner[] players;
+
+    [Header("ゴール設定")]
+    [SerializeField] private TrackRunner playerRunner;
+    [SerializeField, Min(1)] private int totalLaps = 5;
+    [SerializeField] private string resultSceneName = "Result";
 
     private TMP_Text rankText;
     private TMP_Text lapText;
-    // Playerごとの最後のチェックポイント番号
+
     private Dictionary<TrackRunner, int> lastCheckpoints
         = new Dictionary<TrackRunner, int>();
-    // 次に通過すべきチェックポイント番号
+
     private Dictionary<TrackRunner, int> nextCheckpoints
         = new Dictionary<TrackRunner, int>();
-    // Playerごとの周回数
+
     private Dictionary<TrackRunner, int> lapCounts
         = new Dictionary<TrackRunner, int>();
+
+    private bool resultLoaded = false;
 
     private void Start()
     {
@@ -30,29 +39,18 @@ public class RaceManager : MonoBehaviour
                 lapCounts[player] = 1;
             }
         }
-        GameObject rankObject = GameObject.FindGameObjectWithTag("rank");
 
-        if (rankObject == null)
-        {
-            Debug.LogError("rankタグのオブジェクトが見つかりません。");
-            return;
-        }
+        GameObject rankObject =
+            GameObject.FindGameObjectWithTag("rank");
 
-        rankText = rankObject.GetComponent<TMP_Text>();
+        if (rankObject != null)
+            rankText = rankObject.GetComponent<TMP_Text>();
 
-        if (rankText == null)
-        {
-            Debug.LogError("rankオブジェクトにTMP_Textがありません。");
-        }
-        GameObject lapObject = GameObject.FindGameObjectWithTag("rap");
+        GameObject lapObject =
+            GameObject.FindGameObjectWithTag("rap");
 
-        if (lapObject == null)
-        {
-            Debug.LogError("rapタグのオブジェクトが見つかりません。");
-            return;
-        }
-
-        lapText = lapObject.GetComponent<TMP_Text>();
+        if (lapObject != null)
+            lapText = lapObject.GetComponent<TMP_Text>();
     }
 
     private void Update()
@@ -70,25 +68,11 @@ public class RaceManager : MonoBehaviour
         foreach (TrackRunner player in players)
         {
             if (player != null)
-            {
                 ranking.Add(player);
-            }
         }
 
         ranking.Sort((a, b) =>
-        {
-            // 周回数が多いPlayerを上位にする
-            int lapComparison =
-                lapCounts[b].CompareTo(lapCounts[a]);
-
-            if (lapComparison != 0)
-            {
-                return lapComparison;
-            }
-
-            // 同じ周回数なら進行度で比較
-            return b.Progress.CompareTo(a.Progress);
-        });
+            b.TotalDistance.CompareTo(a.TotalDistance));
 
         string result = "";
 
@@ -96,9 +80,11 @@ public class RaceManager : MonoBehaviour
 
         for (int i = 0; i < ranking.Count; i++)
         {
-            TrackRunner player = ranking[i];
+            string rank = i < rankNames.Length
+                ? rankNames[i]
+                : (i + 1) + "th";
 
-            result += rankNames[i] + " : " + player.name + "\n";
+            result += rank + " : " + ranking[i].name + "\n";
         }
 
         rankText.text = result;
@@ -110,25 +96,18 @@ public class RaceManager : MonoBehaviour
     )
     {
         if (player == null) return;
-
+        if (resultLoaded) return;
         if (!nextCheckpoints.ContainsKey(player)) return;
 
         if (checkpointNumber != nextCheckpoints[player])
         {
             Debug.Log(
-                player.name +
-                "：接触した番号=" + checkpointNumber +
-                " / 次の番号=" + nextCheckpoints[player]
-            );
-            Debug.Log(
                 player.name + "：順番が違います。次は " +
                 nextCheckpoints[player] + " です。"
             );
-
             return;
         }
 
-        // チェックポイント4を通過したら周回数を増やす
         if (checkpointNumber == 4)
         {
             lapCounts[player]++;
@@ -137,10 +116,15 @@ public class RaceManager : MonoBehaviour
                 player.name + "：周回数 " + lapCounts[player]
             );
 
-            // 6周目でゴール
-            if (lapCounts[player] == 6)
+            // Playerが設定した周回数を走り終えたらゴール
+            if (player == playerRunner &&
+                lapCounts[player] > totalLaps)
             {
-                Debug.Log(player.name + " がゴールしました！");
+                Debug.Log("Playerがゴールしました！");
+                resultLoaded = true;
+
+                SceneManager.LoadScene(resultSceneName);
+                return;
             }
         }
 
@@ -149,6 +133,7 @@ public class RaceManager : MonoBehaviour
         nextCheckpoints[player] =
             checkpointNumber == 4 ? 1 : checkpointNumber + 1;
     }
+
     private void UpdateLapDisplay()
     {
         if (lapText == null) return;
@@ -159,10 +144,17 @@ public class RaceManager : MonoBehaviour
         {
             if (player == null) continue;
 
+            int currentLap = Mathf.Min(
+                lapCounts[player],
+                totalLaps
+            );
+
             result += player.name
                 + " : "
-                + lapCounts[player]
-                + " / 6 Lap\n";
+                + currentLap
+                + " / "
+                + totalLaps
+                + " Lap\n";
         }
 
         lapText.text = result;

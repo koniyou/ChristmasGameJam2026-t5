@@ -4,5 +4,14 @@
 EditorBuildSettings:
   m_ObjectHideFlags: 0
   serializedVersion: 2
-  m_Scenes: []
+  m_Scenes:
+  - enabled: 1
+    path: Assets/Hiroki/TItle.unity
+    guid: d50cb63b64b1c442c8fe7b9361524c40
+  - enabled: 1
+    path: Assets/Hiroki/GameScene.unity
+    guid: 4d92c1d4a18b94403aefe5a4039a5dde
+  - enabled: 1
+    path: Assets/Hiroki/Result.unity
+    guid: 142998cd1968041cf9ae42149068d246
   m_configObjects: {}

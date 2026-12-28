@@ -31,6 +31,7 @@ public sealed class TrackRunner : MonoBehaviour
     private int laneCount;
     private float startDistance;
     private float initialLateralOffset;
+    private bool raceStarted = false;
 
     public float Progress { get; private set; }
 
@@ -42,14 +43,37 @@ public sealed class TrackRunner : MonoBehaviour
 
     // Laneで設定した初期位置
     public float InitialLateralOffset => initialLateralOffset;
+    public bool RaceStarted => raceStarted;
 
     // 走行速度を変更する
     public void SetSpeed(float newSpeed)
     {
         speed = Mathf.Max(0f, newSpeed);
     }
+    // レース開始
+    public void StartRace()
+    {
+        raceStarted = true;
+    }
+    // レース開始前に初期位置へ配置
+    public void SetInitialPosition()
+    {
+        if (track == null || !track.sharedMesh)
+        {
+            return;
+        }
 
-    private void Start()
+        // CharacterControllerを取得
+        if (controller == null)
+        {
+            controller = GetComponent<CharacterController>();
+        }
+
+        Advance(0f);
+        startDistance = distance;
+    }
+
+    private void Awake()
     {
         controller = GetComponent<CharacterController>();
 
@@ -101,9 +125,6 @@ public sealed class TrackRunner : MonoBehaviour
 
         distance = -1.955f +
             (reverse ? -startOffset : startOffset) / scale;
-
-        Advance(0f);
-        startDistance = distance;
     }
 
     private void SetDimensions(float half, float inner, float width, int count)
@@ -120,13 +141,15 @@ public sealed class TrackRunner : MonoBehaviour
         lateralOffset = offset;
     }
 
+
     private void Update()
     {
-        if (track)
+        if (track && raceStarted)
         {
             Advance(Mathf.Max(0f, speed) * Time.deltaTime);
         }
     }
+
 
     private void Advance(float metres)
     {
