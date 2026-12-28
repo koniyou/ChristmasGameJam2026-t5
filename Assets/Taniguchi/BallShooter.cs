@@ -9,6 +9,10 @@ public class BallShooter : MonoBehaviour
     public float shootPower = 20f;
     public float spawnDistance = 1f;
 
+    [Header("判定範囲")]
+    public float rangeWidth = 3f;
+    public float rangeHeight = 3f;
+
 
     [Header("Gizmo設定")]
 
@@ -87,13 +91,43 @@ public class BallShooter : MonoBehaviour
         }
     }
 
+    bool IsOutsideRange(GameObject block)
+    {
+        Vector3 localPosition =
+            transform.InverseTransformPoint(block.transform.position);
+
+        if (localPosition.z < 0 || localPosition.z > rayLength)
+            return true;
+
+        if (Mathf.Abs(localPosition.x) > rangeWidth / 2f)
+            return true;
+
+        if (Mathf.Abs(localPosition.y) > rangeHeight / 2f)
+            return true;
+
+        return false;
+    }
+
+    void CheckBlockDistance()
+    {
+        GameObject[] blocks = GameObject.FindGameObjectsWithTag("Block");
+
+        foreach (GameObject block in blocks)
+        {
+            if (IsOutsideRange(block))
+            {
+                Destroy(block);
+            }
+        }
+    }
+
 
     void OnDrawGizmos()
     {
         Gizmos.color = gizmoColor;
 
-        Gizmos.DrawRay(transform.position, transform.forward * rayLength);
+        Gizmos.matrix = transform.localToWorldMatrix;
 
-        Gizmos.DrawWireSphere(transform.position, sphereRadius);
+        Gizmos.DrawWireCube(new Vector3(0, 0, rangeWidth / 2f), new Vector3(rangeWidth, rangeHeight, rayLength));
     }
 }
