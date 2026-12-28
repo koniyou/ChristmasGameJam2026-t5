@@ -20,6 +20,8 @@ public class BallShooter : MonoBehaviour
     public float rayLength = 5f;
     public float sphereRadius = 0.2f;
 
+    public float rangeOffsetY = -1f;
+
     private GameObject currentBall;
 
     private List<GameObject> balls = new List<GameObject>();
@@ -30,6 +32,8 @@ public class BallShooter : MonoBehaviour
         {
             Shoot();
         }
+
+        CheckBallDistance();
     }
 
     void Shoot()
@@ -58,6 +62,8 @@ public class BallShooter : MonoBehaviour
             Quaternion.identity
         );
 
+        balls.Add(currentBall);
+
         // Rayと同じ方向に発射
         Rigidbody rb = currentBall.GetComponent<Rigidbody>();
 
@@ -78,12 +84,20 @@ public class BallShooter : MonoBehaviour
                 continue;
             }
 
-            float distance = Vector3.Distance(
-                transform.position,
+            Vector3 localPos =
+                transform.InverseTransformPoint(
                 balls[i].transform.position
-            );
+                );
 
-            if (distance > rayLength)
+            bool outsideRange =
+                        localPos.x < -rangeWidth / 2f ||
+                        localPos.x > rangeWidth / 2f ||
+                        localPos.y < rangeOffsetY - rangeHeight / 2f ||
+                        localPos.y > rangeOffsetY + rangeHeight / 2f ||
+                        localPos.z < 0f ||
+                        localPos.z > rayLength;
+
+            if (outsideRange)
             {
                 Destroy(balls[i]);
                 balls.RemoveAt(i);
@@ -91,43 +105,35 @@ public class BallShooter : MonoBehaviour
         }
     }
 
-    bool IsOutsideRange(GameObject block)
-    {
-        Vector3 localPosition =
-            transform.InverseTransformPoint(block.transform.position);
-
-        if (localPosition.z < 0 || localPosition.z > rayLength)
-            return true;
-
-        if (Mathf.Abs(localPosition.x) > rangeWidth / 2f)
-            return true;
-
-        if (Mathf.Abs(localPosition.y) > rangeHeight / 2f)
-            return true;
-
-        return false;
-    }
-
-    void CheckBlockDistance()
-    {
-        GameObject[] blocks = GameObject.FindGameObjectsWithTag("Block");
-
-        foreach (GameObject block in blocks)
-        {
-            if (IsOutsideRange(block))
-            {
-                Destroy(block);
-            }
-        }
-    }
-
 
     void OnDrawGizmos()
     {
-        Gizmos.color = gizmoColor;
+        // Gizmoの色
+        Gizmos.color = Color.red;
+
+        // カメラのTransformを基準にする
+        Matrix4x4 oldMatrix = Gizmos.matrix;
 
         Gizmos.matrix = transform.localToWorldMatrix;
 
-        Gizmos.DrawWireCube(new Vector3(0, 0, rangeWidth / 2f), new Vector3(rangeWidth, rangeHeight, rayLength));
+
+        // 範囲の中心
+        Vector3 center =
+            new Vector3(
+                0f,
+                rangeOffsetY,
+                rayLength / 2f
+            );
+
+        // 範囲の大きさ
+        Vector3 size = new Vector3(
+            rangeWidth,
+            rangeHeight,
+            rayLength
+        );
+
+        Gizmos.DrawWireCube(Vector3.zero, size);
+
+        Gizmos.matrix = oldMatrix;
     }
 }
