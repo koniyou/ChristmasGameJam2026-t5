@@ -1,6 +1,7 @@
 
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 using TMPro;
 using System.Collections.Generic;
 
@@ -14,7 +15,11 @@ public class RaceManager : MonoBehaviour
     [SerializeField, Min(1)] private int totalLaps = 5;
     [SerializeField] private string resultSceneName = "Result";
 
-    private TMP_Text rankText;
+    [Header("順位画像")]
+    [SerializeField] private Sprite firstSprite;
+    [SerializeField] private Sprite secondSprite;
+
+    private Image rankImage;
     private TMP_Text lapText;
 
     private Dictionary<TrackRunner, int> lastCheckpoints
@@ -40,12 +45,20 @@ public class RaceManager : MonoBehaviour
             }
         }
 
+        // 順位画像を取得
         GameObject rankObject =
             GameObject.FindGameObjectWithTag("rank");
 
         if (rankObject != null)
-            rankText = rankObject.GetComponent<TMP_Text>();
+        {
+            rankImage = rankObject.GetComponent<Image>();
+        }
+        else
+        {
+            Debug.LogError("rankタグのImageが見つかりません。");
+        }
 
+        // 周回数テキストを取得
         GameObject lapObject =
             GameObject.FindGameObjectWithTag("rap");
 
@@ -61,7 +74,7 @@ public class RaceManager : MonoBehaviour
 
     private void UpdateRanking()
     {
-        if (rankText == null) return;
+        if (rankImage == null || playerRunner == null) return;
 
         List<TrackRunner> ranking = new List<TrackRunner>();
 
@@ -74,20 +87,25 @@ public class RaceManager : MonoBehaviour
         ranking.Sort((a, b) =>
             b.TotalDistance.CompareTo(a.TotalDistance));
 
-        string result = "";
+        int playerRank = ranking.IndexOf(playerRunner);
 
-        string[] rankNames = { "1st", "2nd", "3rd" };
-
-        for (int i = 0; i < ranking.Count; i++)
+        switch (playerRank)
         {
-            string rank = i < rankNames.Length
-                ? rankNames[i]
-                : (i + 1) + "th";
+            case 0:
+                rankImage.sprite = firstSprite;
+                rankImage.enabled = firstSprite != null;
+                break;
 
-            result += rank + " : " + ranking[i].name + "\n";
+            case 1:
+                rankImage.sprite = secondSprite;
+                rankImage.enabled = secondSprite != null;
+                break;
+
+            default:
+                // 3位以下は今回は画像を表示しない
+                rankImage.enabled = false;
+                break;
         }
-
-        rankText.text = result;
     }
 
     public void OnPlayerCheckpoint(
