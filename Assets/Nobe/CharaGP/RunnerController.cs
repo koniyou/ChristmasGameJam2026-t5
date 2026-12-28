@@ -1,21 +1,23 @@
-using System.Collections;
-using System.Collections.Generic;
+
 using UnityEngine;
 
 public class RunnerController : MonoBehaviour
 {
     private Animator anim;
-    void Start()
+
+    private void Start()
     {
         anim = GetComponent<Animator>();
+
+        // 最初から走るアニメーションを再生
+        if (anim != null)
+        {
+            anim.SetBool("isRunning", true);
+        }
     }
 
-    void Update()
+    private void LateUpdate()
     {
-        //キーを推している間だけ　true、離すと　false
-        bool isPressed = Input.GetKey(KeyCode.W);
-
-        //Animatorのスイッチ "isRunning" を切り替える
-        anim.SetBool("isRunning", isPressed);
+        transform.localRotation = Quaternion.identity;
     }
 }
