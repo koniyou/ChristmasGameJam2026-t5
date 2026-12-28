@@ -12,7 +12,6 @@ public class BallShooter : MonoBehaviour
 
     void Update()
     {
-        // スペースキーで発射
         if (Input.GetKeyDown(KeyCode.Space))
         {
             Shoot();
@@ -21,29 +20,35 @@ public class BallShooter : MonoBehaviour
 
     void Shoot()
     {
+        // メインカメラを取得
+        Camera cam = Camera.main;
 
-        if (currentBall != null)
+        // 画面中央からRayを飛ばす
+        Ray ray = cam.ViewportPointToRay(
+            new Vector3(0.5f, 0.5f, 0f)
+        );
+
+        // 球が存在している場合は発射しない
+        /*if (currentBall != null)
         {
             return;
         }
-
-        Transform cam = Camera.main.transform;
-
+        */
 
         Vector3 spawnPosition =
-            cam.position + cam.forward * spawnDistance;
+            ray.origin + ray.direction * spawnDistance;
 
-        GameObject ball = Instantiate(
+        currentBall = Instantiate(
             ballPrefab,
             spawnPosition,
             Quaternion.identity
         );
 
-
-        Rigidbody rb = ball.GetComponent<Rigidbody>();
+        // Rayと同じ方向に発射
+        Rigidbody rb = currentBall.GetComponent<Rigidbody>();
 
         rb.AddForce(
-            cam.forward * shootPower * 100f,
+            ray.direction * shootPower * 100f,
             ForceMode.Impulse
         );
     }
