@@ -659,6 +659,7 @@ GameObject:
   - component: {fileID: 1920972737}
   - component: {fileID: 1920972736}
   - component: {fileID: 1920972735}
+  - component: {fileID: 1920972739}
   m_Layer: 0
   m_Name: Cube
   m_TagString: Untagged
@@ -746,12 +747,27 @@ Transform:
   m_GameObject: {fileID: 1920972734}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0.28144, y: -47.4, z: -22.781}
-  m_LocalScale: {x: 4449857, y: 1, z: 192584080}
+  m_LocalPosition: {x: 3.3957, y: -47.4, z: -22.781}
+  m_LocalScale: {x: 236797170, y: 1, z: 192584080}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1920972739
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1920972734}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dca3c87fc5c8847ca982090611773d5b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  gizmoColor: {r: 1, g: 0, b: 0, a: 1}
+  rayLength: 30000
+  sphereRadius: 100000000
 --- !u!1 &2075696118
 GameObject:
   m_ObjectHideFlags: 0
@@ -784,6 +800,9 @@ MonoBehaviour:
   ballPrefab: {fileID: 1871311110}
   shootPower: 50
   spawnDistance: 0.2
+  gizmoColor: {r: 0, g: 1, b: 0, a: 1}
+  rayLength: 30000
+  sphereRadius: 5000
 --- !u!4 &2075696120
 Transform:
   m_ObjectHideFlags: 0

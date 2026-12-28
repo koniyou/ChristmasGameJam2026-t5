@@ -4,6 +4,10 @@ using UnityEngine;
 
 public class Gizmo_limit : MonoBehaviour
 {
+
+    public Color gizmoColor = Color.green;
+    public float rayLength = 5f;
+    public float sphereRadius = 0.2f;
     // Start is called before the first frame update
     void Start()
     {
@@ -18,10 +22,10 @@ public class Gizmo_limit : MonoBehaviour
 
     void OnDrawGizmos()
     {
-        Gizmos.color = Color.green;
+        Gizmos.color = gizmoColor;
 
-        Gizmos.DrawRay(transform.position, transform.forward * 5f);
+        Gizmos.DrawRay(transform.position, transform.forward * rayLength);
 
-        Gizmos.DrawWireSphere(transform.position, 0.2f);
+        Gizmos.DrawWireSphere(transform.position, sphereRadius);
     }
 }

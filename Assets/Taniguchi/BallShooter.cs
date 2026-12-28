@@ -1,5 +1,6 @@
 
 using UnityEngine;
+using System.Collections.Generic;
 
 public class BallShooter : MonoBehaviour
 {
@@ -8,7 +9,16 @@ public class BallShooter : MonoBehaviour
     public float shootPower = 20f;
     public float spawnDistance = 1f;
 
+
+    [Header("Gizmo設定")]
+
+    public Color gizmoColor = Color.green;
+    public float rayLength = 5f;
+    public float sphereRadius = 0.2f;
+
     private GameObject currentBall;
+
+    private List<GameObject> balls = new List<GameObject>();
 
     void Update()
     {
@@ -51,5 +61,39 @@ public class BallShooter : MonoBehaviour
             ray.direction * shootPower * 100f,
             ForceMode.Impulse
         );
+    }
+
+
+    void CheckBallDistance()
+    {
+        for (int i = balls.Count - 1; i >= 0; i--)
+        {
+            if (balls[i] == null)
+            {
+                balls.RemoveAt(i);
+                continue;
+            }
+
+            float distance = Vector3.Distance(
+                transform.position,
+                balls[i].transform.position
+            );
+
+            if (distance > rayLength)
+            {
+                Destroy(balls[i]);
+                balls.RemoveAt(i);
+            }
+        }
+    }
+
+
+    void OnDrawGizmos()
+    {
+        Gizmos.color = gizmoColor;
+
+        Gizmos.DrawRay(transform.position, transform.forward * rayLength);
+
+        Gizmos.DrawWireSphere(transform.position, sphereRadius);
     }
 }
