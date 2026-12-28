@@ -12,19 +12,16 @@ using UnityEngine.InputSystem;
 [RequireComponent(typeof(MicrophoneTester)), DisallowMultipleComponent]
 public sealed class M_VoiceWordShooter : MonoBehaviour
 {
-    public enum Trigger { PressAgain, HoldAgain, ReleaseToFire }
-    public enum Phase { Loaded, Listening, Armed, Empty }
+    public enum Phase { Loaded, Listening, Empty }
     [Serializable] public sealed class ShotEvent : UnityEvent<string, int> { }
 
-    [Header("Words")]
-    [SerializeField] private string[] words = { "おっそ！", "まだそこ？", "へいへい！" };
+    [Header("TextGP  /  野次と応援の装填順")]
+    [SerializeField] private string[] words = (string[])M_TextGP.DefaultWords.Clone();
+    [SerializeField] private string[] cheers = (string[])M_TextGP.DefaultCheers.Clone();
     [SerializeField, Min(0.01f)] private float reloadSeconds = 2f;
     [SerializeField] private bool fever;
 
     [Header("Voice")]
-    [Tooltip("PressAgain: 再押し / HoldAgain: 2 回目を長押し / ReleaseToFire: 発声後に離す")]
-    [SerializeField] private Trigger fireMode = Trigger.PressAgain;
-    [SerializeField, Min(0.01f)] private float fireHoldSeconds = 0.3f;
     [Tooltip("これより小さい音は無視。MicrophoneTester の表示用 Threshold とは独立")]
     [SerializeField, Range(-80f, -2f)] private float minimumDb = -40f;
     [Tooltip("この音量で威力 100。小さな声で最大になる場合は 0 に近づける")]
@@ -37,8 +34,8 @@ public sealed class M_VoiceWordShooter : MonoBehaviour
 
     public Phase State { get; private set; } = Phase.Loaded;
     public bool IsFever => fever;
-    public string LoadedWord => State == Phase.Empty ? "" : Word(index);
-    public string NextWord => Word(index + 1);
+    public string LoadedWord => State == Phase.Empty ? "" : current;
+    public string NextWord => next;
     public int Power { get; private set; }
     public string LastWord { get; private set; } = "";
     public int LastPower { get; private set; }
@@ -46,11 +43,16 @@ public sealed class M_VoiceWordShooter : MonoBehaviour
 
     public bool Cheer { get; private set; }
     public float ReloadProgress => Mathf.Clamp01(reloadTime / Mathf.Max(.01f,reloadSeconds));
-    [SerializeField] private string[] cheers = { "がんばれ！", "いけいけ！", "ファイト！" };
+
     public void Mode(bool cheer, bool auto)
     {
-        if (Cheer != cheer) { CancelVoice(); ReloadUp(); }
-        Cheer = cheer;
+        if (Cheer != cheer)
+        {
+            if (State==Phase.Empty) AdvanceWord();
+            CancelVoice(); ReloadUp();
+            Cheer=cheer; State=Phase.Loaded;
+            RefreshWords();
+        }
         SetFever(auto);
     }
     public void NewLeg()
@@ -62,24 +64,40 @@ public sealed class M_VoiceWordShooter : MonoBehaviour
     private MicrophoneTester mic;
     private AudioClip source;
     private float[] samples;
-    private int index, cursor, framesPerBlock, framesInBlock;
+    private int attackIndex, cheerIndex, cursor, framesPerBlock, framesInBlock;
     private double energy;
     private float peakDb = -100f;
-    private bool voicePressed, voiceReleased, reloading, holdingFire;
-    private float reloadTime, fireTime;
+    private bool voicePressed, voiceReleased, reloading;
+    private float reloadTime;
     private string hint = "";
+    public string Hint => hint;
 
-    private void Awake() { mic = GetComponent<MicrophoneTester>(); }
-
-    private string Word(int i)
+    private string current="", next="";
+    public string GetEnemyWord(ref int from)
     {
-        if (Cheer && cheers != null && cheers.Length > 0) return cheers[i % cheers.Length] ?? "";
-        if (words == null || words.Length == 0) return "";
-        return words[i % words.Length] ?? "";
+        int found=M_TextGP.Find(words,from);
+        if(found<0) return "";
+        from=(found+1)%words.Length;
+        return M_TextGP.Normalize(words[found]);
+    }
+    private void Awake() { mic = GetComponent<MicrophoneTester>(); RefreshWords(); }
+    private void OnValidate() { RefreshWords(); }
+    private void RefreshWords()
+    {
+        string[] table=Cheer ? cheers : words;
+        int i=M_TextGP.Find(table,Cheer ? cheerIndex : attackIndex);
+        current=i<0 ? "" : M_TextGP.Normalize(table[i]);
+        next=i<0 ? "" : M_TextGP.Normalize(table[M_TextGP.Find(table,i+1)]);
+        if(Cheer) cheerIndex=i; else attackIndex=i;
+    }
+    private void AdvanceWord()
+    {
+        if(Cheer) cheerIndex++; else attackIndex++;
+        RefreshWords();
     }
 
     // ゲーム側から使う場合は Keyboard Test をオフにしてボタンの押下・解放を渡す。
-    public void VoiceDown() { voicePressed = true; }
+    public void VoiceDown() { if (State == Phase.Loaded) voicePressed = true; }
     public void VoiceUp() { voiceReleased = true; }
     public void ReloadDown() { if (State == Phase.Empty) reloading = true; }
     public void ReloadUp() { reloading = false; reloadTime = 0f; }
@@ -104,19 +122,7 @@ public sealed class M_VoiceWordShooter : MonoBehaviour
         {
             if (reloading) reloadTime += dt;
             if (fever || (reloading && reloadTime >= reloadSeconds)) LoadNext();
-            if (State == Phase.Empty) return;
-        }
-
-        if (State == Phase.Armed)
-        {
-            if (down && fireMode != Trigger.HoldAgain) { Fire(); return; }
-            if (down) holdingFire = true;
-            if (up) { holdingFire = false; fireTime = 0f; }
-            if (holdingFire)
-            {
-                fireTime += dt;
-                if (fireTime >= fireHoldSeconds) Fire();
-            }
+            // 装填の長押しを発声に引き継がない。次の押下から収音。
             return;
         }
 
@@ -151,8 +157,8 @@ public sealed class M_VoiceWordShooter : MonoBehaviour
             hint = "音量不足。単語を残して再入力";
             return;
         }
-        State = Phase.Armed;
-        if (fireMode == Trigger.ReleaseToFire) Fire();
+        // 押している間の最大音量を使い、解放したフレームで一発だけ発射。
+        Fire();
     }
 
     // 前の発射の音や、MicrophoneTester の音検出の保持時間を引き継がない。
@@ -191,6 +197,7 @@ public sealed class M_VoiceWordShooter : MonoBehaviour
 
     private void Fire()
     {
+        if (!M_TextGP.Valid(LoadedWord)) { CancelVoice(); return; }
         LastWord = LoadedWord;
         LastPower = Power;
         Shots++;
@@ -204,7 +211,7 @@ public sealed class M_VoiceWordShooter : MonoBehaviour
     private void LoadNext()
     {
         ReloadUp();
-        index = words == null || words.Length == 0 ? 0 : (index + 1) % words.Length;
+        AdvanceWord();
         State = Phase.Loaded;
         hint = "";
     }
@@ -213,9 +220,8 @@ public sealed class M_VoiceWordShooter : MonoBehaviour
     {
         if (State != Phase.Empty) State = Phase.Loaded;
         source = null;
-        holdingFire = voicePressed = voiceReleased = false;
+        voicePressed = voiceReleased = false;
         Power = 0;
-        fireTime = 0f;
         peakDb = -100f;
         hint = "";
     }
@@ -249,10 +255,8 @@ public sealed class M_VoiceWordShooter : MonoBehaviour
     {
         if (hint.Length > 0) return hint;
         if (State == Phase.Empty) return $"リロード長押し   {reloadTime:F1} / {reloadSeconds:F1} 秒";
-        if (State == Phase.Armed) return fireMode == Trigger.HoldAgain
-            ? $"もう一度長押しで発射   {fireTime:F1} / {fireHoldSeconds:F1} 秒" : "もう一度押して発射";
-        if (State == Phase.Listening) return fireMode == Trigger.ReleaseToFire ? "入力中　離すと発射" : "入力中　離すと威力確定";
-        return "ボタンを押したまま発声";
+        if (State == Phase.Listening) return "発声中　離すと発射";
+        return "長押しで発声　離すと発射";
     }
 
     private void OnGUI()

@@ -29,7 +29,7 @@ namespace MasterRelay
         [Range(10f, 180f)] public float aimSpeed = 64;
         [Range(0, 3)] public float targetHeight = .35f;
         public bool invertAimY;
-        [Tooltip("入力を離してから自動追尾に戻るまで。0 なら × でのみ戻す")]
+        [Tooltip("入力を離してから自動追尾に戻るまで。0 なら □ でのみ戻す")]
         [Min(0)] public float followDelay = 1.2f;
         [Header("Display / Controls")]
         public bool forceSplitScreen;
@@ -38,7 +38,11 @@ namespace MasterRelay
         public string Countdown { get; set; } = "";
         public Font HudFont => hudFont;
         public float SupportEnergy { get; private set; } = 100;
+        private M_SupportView presentation;
         public bool Breathing { get; private set; }
+        public bool InMinigame => Breathing && (!presentation || presentation.Playing);
+        public bool GoingInfield => presentation && presentation.Walking;
+        public float GaugeOpacity => presentation ? presentation.GaugeOpacity : 1;
         public float Marker => Mathf.PingPong((Time.time - breathStart) * 4f / Mathf.Max(.5f,breathCycle),2f)-1f;
         public int BreathGrade => Time.time < gradeUntil ? grade : -1;
         public string Feedback => Time.time < noticeUntil ? notice : "";
@@ -48,6 +52,7 @@ namespace MasterRelay
         private float breathStart, gradeUntil, noticeUntil;
         private string notice;
         private M_BallShooter shooter;
+        public M_BallShooter Shooter => shooter;
         [Serializable] public class NumberEvent : UnityEvent<int> {}
         [Header("演出用イベント")]
         public NumberEvent onCheckpoint = new NumberEvent();
@@ -88,6 +93,7 @@ namespace MasterRelay
             }
             Race = GetComponent<M_RaceManager>();
             shooter = GetComponent<M_BallShooter>();
+            presentation = GetComponent<M_SupportView>();
             swapped = M_Flow.Swapped;
             forceSplitScreen |= M_Flow.ForceSplit;
             if (M_Flow.Keyboard) inputs.Seats.FillKeyboard();
@@ -137,7 +143,7 @@ namespace MasterRelay
         private void Wait(bool wait)
         {
             if (wait == paused) return;
-            if (wait) { CancelInput(); oldScale = Time.timeScale; Time.timeScale = 0; }
+            if (wait) { if(Race) Race.CancelExchange(); CancelInput(); oldScale = Time.timeScale; Time.timeScale = 0; }
             else { Time.timeScale = oldScale; blocked = true; }
             paused = wait;
         }
@@ -218,6 +224,7 @@ namespace MasterRelay
             if (inputs.Seats.Simultaneous) warningUntil = Time.unscaledTime + 1.5f;
             Wait(!inputs.Seats.Ready);
             if (!IsPlaying || Time.timeScale <= 0 || !Race.Running) return;
+            Race.PrepareLanes();
             M_Rules.Section phase = Race.Section;
             bool cheer = phase == M_Rules.Section.Cheer;
             if (voice.Cheer != cheer)
@@ -226,14 +233,36 @@ namespace MasterRelay
                 manualView = false;
             }
             voice.Mode(cheer, phase != M_Rules.Section.Heckle);
-            if (Breathing && SupportEnergy > readyAbove && grade != 6 && gradeUntil > 0 && Time.time >= gradeUntil)
+            if (Breathing && presentation)
             {
-                Breathing = false; blocked = true; manualView = false;
+                bool previouslyPlaying=presentation.Playing;
+                presentation.Step(Time.deltaTime);
+                if(!previouslyPlaying && presentation.Playing)
+                {
+                    breathStart=Time.time;
+                    blocked=true;
+                }
+                if(!presentation.Active)
+                {
+                    Breathing=false;
+                    blocked=true;
+                    manualView=false;
+                }
+            }
+            if (InMinigame && SupportEnergy > readyAbove && grade != 6 && gradeUntil > 0 && Time.time >= gradeUntil)
+            {
+                if(presentation) presentation.Recover();
+                else Breathing=false;
+                blocked=true;
+                manualView=false;
             }
 
             M_RelayInput.Frame run = inputs.Read(runnerIndex);
-            M_RelayInput.Frame aid = inputs.Read(1 - runnerIndex);
+            M_RelayInput.Frame aid = inputs.Read(1 - runnerIndex,true,cheer && !Breathing);
+            if (readyBefore) Race.BatonInput(run.baton,aid.baton);
             driver.Drive = new Vector2(run.stick.x, invertDriveY ? -run.stick.y : run.stick.y);
+            // 移動中も新しい走者のスティックと双方のバトン入力は有効。
+            if(Breathing && !InMinigame) return;
             // 参加・交代・切断時の押しっぱなしを、次の役割に持ち越さない。
             if (blocked)
             {
@@ -258,6 +287,7 @@ namespace MasterRelay
                 if (!voice.Cheer) TargetIndex = TargetIndex % (Race.Players.Length - 1) + 1;
                 manualView = false; aim = Vector2.zero;
             }
+            if (!shooter.Ready) return;
             if (aid.press) voice.VoiceDown();
             if (aid.release || (wasHeld && !aid.held)) voice.VoiceUp();
             wasHeld = aid.held;
@@ -269,6 +299,11 @@ namespace MasterRelay
         private void LateUpdate()
         {
             AimCamera();
+            DrawHud();
+        }
+
+        private void DrawHud()
+        {
             for (int i = 0; i < 2; ++i)
                 hud[i].Draw(inputs, i != runnerIndex, voice, mic, focused,
                     Time.unscaledTime < warningUntil, this);
@@ -277,11 +312,18 @@ namespace MasterRelay
         private void AimCamera()
         {
             Transform t = supportCamera.transform;
+            Vector3 eye=presentation ? presentation.Eye : t.position;
             var look = voice.Cheer ? runner : Race.Players[TargetIndex];
-            Vector3 line = look.transform.position + Vector3.up * targetHeight - t.position;
-            if (Breathing)
+            float lead = 0;
+            Vector3 line = look.transform.position + Vector3.up * targetHeight - eye;
+            for(int k=0;k<2;k++)
             {
-                t.rotation = Quaternion.RotateTowards(t.rotation, Quaternion.Euler(72,t.eulerAngles.y,0),260 * Time.deltaTime);
+                lead=look.AtLine ? 0 : look.CurrentSpeed*look.Multiplier*line.magnitude/Mathf.Max(1,shooter.shootPower);
+                line=look.Ahead(Mathf.Min(lead, Mathf.Max(0,look.StopAt-look.TotalDistance))) + Vector3.up*targetHeight - eye;
+            }
+            if (Breathing && presentation)
+            {
+                presentation.Draw(line.sqrMagnitude>.001f?Quaternion.LookRotation(line):t.rotation);
                 return;
             }
             if (line.sqrMagnitude < .001f) return;
@@ -296,12 +338,14 @@ namespace MasterRelay
                 lastLook = Time.time;
             }
             else if (manualView && followDelay > 0 && Time.time - lastLook > followDelay &&
-                voice.State != M_VoiceWordShooter.Phase.Listening && voice.State != M_VoiceWordShooter.Phase.Armed)
+                voice.State != M_VoiceWordShooter.Phase.Listening)
             {
                 freeView = Quaternion.RotateTowards(freeView, follow, 120f * Time.deltaTime);
                 if (Quaternion.Angle(freeView, follow) < .1f) manualView = false;
             }
-            t.rotation = manualView ? freeView : follow;
+            var desired=manualView ? freeView : follow;
+            if(presentation) presentation.Draw(desired);
+            else t.rotation=desired;
         }
 
         public void PassBaton()
@@ -317,14 +361,16 @@ namespace MasterRelay
             shooter.Clear();
             voice.NewLeg();
             manualView = false;
-            StartBreath();
+            StartBreath(true);
             Route();
+            DrawHud();
             onBatonPassed.Invoke();
         }
-        private void StartBreath()
+        private void StartBreath(bool afterPass=false)
         {
             CancelInput();
             Breathing = true;
+            if(presentation) presentation.Begin(afterPass);
             breathStart = Time.time;
             gradeUntil = 0;
             manualView = false;
@@ -332,7 +378,7 @@ namespace MasterRelay
         private void Fired(string word, int power)
         {
             if (!IsPlaying || !Race.Running || Breathing) return;
-            shooter.Shoot(word, power, supportCamera);
+            if(!shooter.Shoot(word, power, supportCamera)) return;
             onWordFired.Invoke(word, power, supportCamera);
             SupportEnergy = Mathf.Max(0, SupportEnergy - M_Rules.VoiceCost(word.Length, power, costPerLetter, loudVoiceCost));
             if (SupportEnergy <= 0) StartBreath();

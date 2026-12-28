@@ -1,89 +1,184 @@
-// Taniguchi/BallShooter.cs をもとに、発射元と入力を外から受け取る版。
 using System.Collections.Generic;
 using UnityEngine;
 using MasterRelay;
 
+// BallShooter のマスター版。弾道は発射時に確定する。移動中の走者との相対変位で判定。
+[DefaultExecutionOrder(100)]
 public sealed class M_BallShooter : MonoBehaviour
 {
+    [Header("TextGP")]
+    public M_GlyphSet glyphs;
     [Header("発射設定")]
-    public float spawnDistance = 1f;
+    [Min(0)] public float spawnDistance = 1f;
     [Min(1)] public float shootPower = 90f;
     [Min(.01f)] public float sphereRadius = 1.7f;
     [Min(1)] public float rayLength = 150;
     [Range(0, .8f)] public float maxSlow = .30f, maxBoost = .25f;
     [Min(.05f)] public float seconds = 2.5f;
-    private class Shot
+    [Header("COMからの野次")]
+    public bool enemyEnabled = true;
+    [Tooltip("未指定なら M_SupportView の RunnerGP を複製します")]
+    public GameObject callerModel;
+    [Range(1,2.5f)] public float callerHeight=1.75f;
+    [Tooltip("Oval400 のローカル座標。COM1、2、3 の野次役の立ち位置")]
+    public Vector3[] callerPositions={M_ComCallers.DefaultPosition(0),M_ComCallers.DefaultPosition(1),M_ComCallers.DefaultPosition(2)};
+    [Range(.1f,.8f)] public float callPreparation=.30f;
+    private M_ComCallers callers;
+    private int pending=-1;
+    private float releaseAt;
+    [Min(2)] public float enemyInterval = 5.5f;
+    [Min(.4f)] public float warningSeconds = 1.2f;
+    [Range(.15f,1.2f)] public float enemyRadius = .78f;
+    [Range(1,100)] public int enemyPower = 65;
+    public bool Ready { get; private set; }
+    public string Alert => incoming>0 ? $"野次が来る！  あと {incoming:0.0} 秒    レーン移動か減速で回避" :
+        Time.time < noticeUntil ? notice : "";
+
+    private sealed class Shot
     {
         public Transform obj;
-        public M_TrackRunner target;
-        public Vector3 end;
+        public Vector3 start, end;
         public int power;
-        public bool cheer;
-        public float age;
+        public bool cheer, enemy;
+        public float age, duration;
+        public int born;
     }
     private readonly List<Shot> balls = new List<Shot>();
+    private Vector3[] last;
     private M_LocalRelayManager relay;
     private M_RaceManager race;
+    private float nextAttack, incoming, noticeUntil;
+    private string notice;
+    private int enemyIndex;
+
     private void Awake()
     {
         relay = GetComponent<M_LocalRelayManager>();
         race = GetComponent<M_RaceManager>();
+        Ready = glyphs && glyphs.Complete;
+        if(!Ready) Debug.LogError("[Master] Tools > Master > 4 で TextGP を登録してください。",this);
+        last = new Vector3[race.Players.Length];
     }
-    public void Shoot(string word, int power, Camera cam)
+
+    private void Start()
     {
-        if (!race.Running || !cam || power < 1) return;
+        var view=GetComponent<M_SupportView>();
+        GameObject source=callerModel ? callerModel : view ? view.breathingModel : null;
+        float h=!callerModel && view && view.matchRunnerHeight && view.Height>0 ? view.Height : callerHeight;
+        callers=new M_ComCallers(source,race.Players,callerPositions,h);
+        if(enemyEnabled && callers.Count==0)
+            Debug.LogError("[Master] COM野次役がありません。Caller Model または Breathing Model を指定してください。",this);
+    }
+    private void OnDestroy() { callers?.Dispose(); }
+
+    public bool Shoot(string word,int power,Camera cam)
+    {
+        if(!Ready || !race.Running || !cam || power<1) return false;
         Ray ray = cam.ViewportPointToRay(new Vector3(.5f,.5f,0));
-        bool cheer = relay.voice.Cheer;
-        M_TrackRunner target = null;
-        float best = float.MaxValue;
-        foreach (var r in race.Players)
-        {
-            if ((r == race.Runner) != cheer) continue;
-            Vector3 delta = r.transform.position + Vector3.up * relay.targetHeight - ray.origin;
-            float d = Vector3.Dot(delta, ray.direction);
-            if (d <= 0 || d > rayLength) continue;
-            float miss = (delta - d * ray.direction).magnitude;
-            if (miss > sphereRadius || miss >= best) continue;
-            best = miss;
-            target = r;
-        }
-        Vector3 spawnPosition = ray.origin + ray.direction * spawnDistance;
-        var go = new GameObject("Word " + word, typeof(MeshRenderer), typeof(TextMesh));
-        go.transform.position = spawnPosition;
-        go.transform.rotation = cam.transform.rotation;
-        var tm = go.GetComponent<TextMesh>();
-        tm.font = relay.HudFont;
-        tm.GetComponent<MeshRenderer>().sharedMaterial = tm.font.material;
-        tm.text = word; tm.fontSize = 68; tm.characterSize = .015f;
-        tm.anchor = TextAnchor.MiddleCenter;
-        tm.color = cheer ? new Color(.14f, 1, .61f) : new Color(1f,.25f,.08f);
-        balls.Add(new Shot { obj = go.transform, target = target, end = ray.GetPoint(rayLength),
-            power = power, cheer = cheer });
+        float begin=Mathf.Clamp(spawnDistance,0,rayLength-.1f);
+        return Launch(word,power,relay.voice.Cheer,false,ray.GetPoint(begin),ray.GetPoint(rayLength),
+            (rayLength-begin)/Mathf.Max(1,shootPower));
     }
-    private void Update()
+
+    private bool Launch(string word,int power,bool cheer,bool enemy,Vector3 start,Vector3 end,float duration)
     {
-        for (int i = balls.Count - 1; i >= 0; --i)
+        var obj=glyphs.CreateWord(word,cheer,enemy);
+        if(!obj) return false;
+        var s=new Shot { obj=obj, start=start, end=end, duration=Mathf.Max(.01f,duration),
+            power=power, cheer=cheer, enemy=enemy, born=Time.frameCount };
+        Pose(s,start);
+        balls.Add(s);
+        return true;
+    }
+    private void Pose(Shot s,Vector3 position)
+    {
+        var cam=s.enemy?relay.runnerCamera:relay.supportCamera;
+        s.obj.SetPositionAndRotation(position,cam.transform.rotation);
+        float span=2*Vector3.Distance(position,cam.transform.position)*Mathf.Tan(cam.fieldOfView*Mathf.Deg2Rad*.5f);
+        float unit=Mathf.Min(.105f,.68f*cam.aspect/Mathf.Max(1,s.obj.childCount));
+        float size=Mathf.Clamp(span*unit,.04f,2.5f);
+        if(s.enemy) size=Mathf.Lerp(.09f,size,M_Sideline.Ease(s.age/.23f));
+        s.obj.localScale=Vector3.one*size;
+    }
+    private void TryAttack()
+    {
+        if(callers==null || callers.Count==0) return;
+        var runner=race.Runner;
+        bool allowed=enemyEnabled && Ready && runner.Progress>=.09f &&
+            runner.Progress<Mathf.Min(.86f,race.cheerStart) && race.DistanceToPass>=28f;
+        if(!allowed) pending=-1;
+        Vector3 end=runner.Ahead(runner.CurrentSpeed*runner.Multiplier*warningSeconds)+Vector3.up*relay.targetHeight;
+        if(allowed && pending<0 && race.Seconds>=nextAttack)
         {
-            var s = balls[i];
-            s.age += Time.deltaTime;
-            Vector3 goal = s.target ? s.target.transform.position + Vector3.up * relay.targetHeight : s.end;
-            s.obj.position = Vector3.MoveTowards(s.obj.position,goal,shootPower * Time.deltaTime);
-            s.obj.rotation = relay.supportCamera.transform.rotation;
-            s.obj.localScale = Vector3.one * Mathf.Clamp(Vector3.Distance(s.obj.position,relay.supportCamera.transform.position) * .15f,.12f,6f);
-            bool arrived = (goal-s.obj.position).sqrMagnitude < .02f;
-            if (!arrived && s.age < 3f) continue;
-            if (arrived && s.target && race.Running)
+            pending=callers.Prepare(runner.transform.position,runner.transform.forward,end,race.Seconds);
+            releaseAt=race.Seconds+callPreparation;
+        }
+        callers.Face(pending>=0?end:Center(0),race.Seconds);
+        if(pending<0 || race.Seconds<releaseAt) return;
+        // 予備動作後、実際に描画中の頭の位置から生成。着弾地点はここで固定。
+        Vector3 start=callers.Mouth(pending);
+        pending=-1;
+        nextAttack=race.Seconds+Mathf.Max(warningSeconds+1,enemyInterval)-callPreparation;
+        string word=relay.voice.GetEnemyWord(ref enemyIndex);
+        if(Launch(word,enemyPower,false,true,start,end,warningSeconds)) incoming=warningSeconds;
+    }
+    private Vector3 Center(int i) => race.Players[i].transform.position + Vector3.up*relay.targetHeight;
+
+    private void LateUpdate()
+    {
+        if(!race.Running || !relay.IsPlaying || Time.deltaTime<=0) return;
+        TryAttack();
+        for(int j=balls.Count-1;j>=0;j--)
+        {
+            Shot s=balls[j];
+            if(s.born==Time.frameCount) continue;
+            float dt=Mathf.Min(Time.deltaTime,s.duration-s.age);
+            s.age+=dt;
+            if(s.enemy) incoming=Mathf.Max(0,s.duration-s.age);
+            Vector3 from=s.obj.position, to=Vector3.Lerp(s.start,s.end,s.age/s.duration);
+            if(s.enemy)
             {
-                s.target.SetEffect(M_Rules.Factor(s.cheer,s.power,maxBoost,maxSlow), seconds);
-                relay.Hit(s.target, s.cheer);
+                float u=s.age/s.duration;
+                float arc=Mathf.Min(3.5f,(s.end-s.start).magnitude*.12f);
+                to+=Vector3.up*(4*u*(1-u)*arc);
+            }
+            float radius=s.enemy?enemyRadius:sphereRadius;
+            float best=float.PositiveInfinity;
+            M_TrackRunner hit=null;
+            for(int i=0;i<race.Players.Length;i++)
+            {
+                if((i==0)!=(s.enemy||s.cheer)) continue;
+                Vector3 current=Vector3.Lerp(last[i],Center(i),dt/Time.deltaTime);
+                Vector3 a=from-last[i], b=to-current;
+                float miss=M_Impact.MissSquared(a.x,a.y,a.z,b.x,b.y,b.z);
+                if(miss>radius*radius || miss>=best) continue;
+                best=miss;
+                hit=race.Players[i];
+            }
+            Pose(s,to);
+            if(!hit && s.age<s.duration-.00001f) continue;
+            if(hit)
+            {
+                hit.SetEffect(M_Rules.Factor(s.cheer,s.power,maxBoost,maxSlow),seconds);
+                relay.Hit(hit,s.cheer);
+            }
+            if(s.enemy)
+            {
+                incoming=0;
+                notice=hit?"野次が命中！  減速中":"回避成功！";
+                noticeUntil=Time.time+1.25f;
             }
             Destroy(s.obj.gameObject);
-            balls.RemoveAt(i);
+            balls.RemoveAt(j);
         }
+        for(int i=0;i<last.Length;i++) last[i]=Center(i);
     }
     public void Clear()
     {
-        foreach (var s in balls) if (s.obj) Destroy(s.obj.gameObject);
+        foreach(var s in balls) if(s.obj) Destroy(s.obj.gameObject);
         balls.Clear();
+        incoming=noticeUntil=0;
+        pending=-1;
+        nextAttack=race.Seconds+2;
     }
 }

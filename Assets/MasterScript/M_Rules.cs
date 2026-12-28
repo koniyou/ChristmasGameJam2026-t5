@@ -11,6 +11,8 @@ public static class M_Rules
     }
     public static int Completed(float distance, float length, int laps) =>
         length <= 0 ? 0 : Math.Min(laps, Math.Max(0, (int)(distance / length)));
+    public static float SafeStep(float gap,float desiredGap,float frontStep) =>
+        Math.Max(0,gap+frontStep-desiredGap);
     public static int Score(float offset)
     {
         float e = Math.Abs(offset);

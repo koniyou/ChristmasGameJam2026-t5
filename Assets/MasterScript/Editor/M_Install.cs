@@ -81,7 +81,7 @@ public static class M_Install
         Debug.LogException(ex);
         EditorUtility.DisplayDialog("Master",ex.Message,"閉じる");
     }
-    static bool CanProceed()
+    internal static bool CanProceed()
     {
         Require(!EditorApplication.isPlayingOrWillChangePlaymode && !EditorApplication.isCompiling &&
             !BuildPipeline.isBuildingPlayer,"再生・コンパイル・ビルドの完了後に実行してください。");
@@ -220,6 +220,16 @@ public static class M_Install
                     Require(Property(relay,key).objectReferenceValue!=null,"参照なし " + key);
                 var art=Property(relay,"breathArt");
                 Require(art.arraySize==7 && Enumerable.Range(0,7).All(j=>art.GetArrayElementAtIndex(j).objectReferenceValue!=null),"深呼吸UIの画像を確認してください。");
+                var gun=list.OfType<M_BallShooter>().Single();
+                Require(gun.glyphs && gun.glyphs.Complete,"Tools > Master > 4 で TextGP を設定してください。");
+                Require(list.OfType<M_TrackRunner>().All(r=>r.Clockwise),"走者の Reverse 設定を確認してください。");
+                var voice=new SerializedObject(list.OfType<M_VoiceWordShooter>().Single());
+                foreach(string n in new[]{"words","cheers"})
+                {
+                    var entries=Property(voice,n);
+                    Require(Enumerable.Range(0,entries.arraySize).Any(j=>M_TextGP.Valid(entries.GetArrayElementAtIndex(j).stringValue)),
+                        "Voice の "+n+" に使える単語を設定してください。");
+                }
                 var race = new SerializedObject(list.Single(c=>c.GetType().Name=="M_RaceManager"));
                 Require(Property(race,"players").arraySize==4 &&
                         Property(race,"resultSceneName").stringValue=="M_Result","順位とシーン遷移設定を確認してください。");
@@ -260,7 +270,7 @@ public static class M_Install
     static SerializedProperty Property(SerializedObject so,string key) =>
         so.FindProperty(key) ?? throw new InvalidOperationException("項目が見つかりません。 " + key);
 
-    private static int Axes(bool apply)
+    internal static int Axes(bool apply)
     {
         var asset = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/InputManager.asset").FirstOrDefault();
         if (!asset) throw new InvalidOperationException("InputManager.asset を開けません。");

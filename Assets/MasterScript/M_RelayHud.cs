@@ -16,7 +16,8 @@ namespace MasterRelay
         private readonly Color tint;
         private readonly RectTransform breathRoot;
         private readonly RawImage arc, marker, promptArt;
-        private readonly Text message, count;
+        private readonly Text message, count, alert, energyValue;
+        private readonly RectTransform energyBar, energyFill, alertBox;
         private readonly Image sightArt;
         private int shots;
         private float flashUntil;
@@ -77,6 +78,13 @@ namespace MasterRelay
             promptArt = Artwork("Grade");
             var strip2 = Panel(pane,"Race State",.5f,1,0,-110,602,43,Ink);
             message = Label(strip2,0,0,580,38,20,Pale);
+            energyBar=Panel(pane,"Support Stamina",1,1,-186,-49,332,58,Ink);
+            energyValue=Label(energyBar,-102,0,114,42,20,Color.white);
+            var bar=Panel(energyBar,"Track",.5f,.5f,52,0,202,24,new Color32(56,77,92,255));
+            energyFill=Panel(bar,"Fill",0,.5f,0,0,202,24,tint);
+            energyFill.pivot=new Vector2(0,.5f);
+            alertBox=Panel(pane,"Baton and incoming",.5f,1,0,-170,608,58,new Color32(95,34,28,240));
+            alert=Label(alertBox,0,0,592,50,24,new Color32(255,240,166,255));
             count = Label(pane,0,0,310,140,86,Color.white);
             count.gameObject.AddComponent<Shadow>();
             lobby = Panel(pane, "Join", .5f, .5f, 0, 0, 590, 204, Ink);
@@ -98,10 +106,11 @@ namespace MasterRelay
         {
             if (breathRoot.gameObject.activeSelf != active) breathRoot.gameObject.SetActive(active);
             if (!active || g.breathArt == null || g.breathArt.Length < 7) return;
-            float w = Mathf.Min(pane.rect.width, pane.rect.height * 1.38f);
+            float w = Mathf.Min(pane.rect.width, pane.rect.height * 1.95f);
             float h = w * 9f / 16f;
             breathRoot.sizeDelta = new Vector2(w,h);
-            breathRoot.anchoredPosition = new Vector2(0, 72 + h * .5f);
+            breathRoot.anchoredPosition = new Vector2(0,h*.5f);
+            arc.color=marker.color=promptArt.color=new Color(1,1,1,g.GaugeOpacity);
             arc.texture = g.breathArt[1];
             marker.texture = g.breathArt[0];
             promptArt.texture = g.breathArt[g.BreathGrade < 0 ? 2 : g.BreathGrade];
@@ -127,8 +136,21 @@ namespace MasterRelay
             var seat = pair[player];
             bool waiting = !pair.Ready || !focus;
             if (lobby.gameObject.activeSelf != waiting) lobby.gameObject.SetActive(waiting);
+            energyBar.gameObject.SetActive(!waiting && support);
+            if(!waiting && support)
+            {
+                energyValue.text="体力  "+Mathf.CeilToInt(game.SupportEnergy);
+                energyFill.sizeDelta=new Vector2(2.02f*game.SupportEnergy,24);
+                energyFill.GetComponent<Image>().color=game.SupportEnergy<=25?new Color32(255,105,82,255):tint;
+            }
+            string baton = seat.Keyboard ? (player==0?"F":"Enter") : "B / ○";
+            string cue=waiting?"":game.Race.ExchangeHint(support,baton);
+            if(!waiting && !support && cue.Length==0) cue=game.Shooter.Alert;
+            alertBox.gameObject.SetActive(cue.Length>0);
+            alert.text=cue;
             bool breath = !waiting && support && game.Breathing;
-            Breath(game, breath);
+            Breath(game, breath && game.InMinigame);
+            keys.transform.parent.gameObject.SetActive(!breath);
             bool aiming = support && !waiting && game.Race.Running && !breath;
             if (aiming && game.reticle && !sightArt.enabled)
             {
@@ -146,8 +168,8 @@ namespace MasterRelay
                 message.text = support ?
                     (breath ? "深呼吸" : voice.Cheer ? "応援  /  味方" :
                         (voice.IsFever ? "FEVER" : "野次") + "  /  " + game.Race.Players[game.TargetIndex].name)
-                    + "     体力 " + Mathf.CeilToInt(game.SupportEnergy) + "      " + progress :
-                    (game.runner.Multiplier > 1 ? "応援で加速中" : "ゴールで自動交代") + "     " +
+                    + "      " + progress :
+                    ($"レーン {game.runner.CurrentLane}  "+(game.runner.Following?"隣のレーンで追い抜こう":game.runner.Multiplier>1?"加速中":game.runner.Multiplier<1?"減速中":"")) + "     " +
                     $" {game.Race.Rank} 位     {progress}     {game.Race.Seconds:0.0} s";
             }
             if (sight.gameObject.activeSelf != aiming) sight.gameObject.SetActive(aiming);
@@ -156,8 +178,8 @@ namespace MasterRelay
                 if (status.gameObject.activeSelf) status.gameObject.SetActive(false);
                 heading.text = !focus ? "ゲーム画面をクリック" :
                     seat.Ready ? "準備 OK" :
-                    seat.Vacant ? (pair.Next == player ? "× を押して参加" : "1P の参加を待っています") :
-                    seat.Action < 0 ? "○ を押してください" : "□ を押してください";
+                    seat.Vacant ? (pair.Next == player ? "A / × を押して参加" : "1P の参加を待っています") :
+                    seat.Action < 0 ? "B / ○ を押してください" : seat.Heckle<0 ? "Y / △ を押してください" : "X / □ を押してください";
                 hint.text = tie ? "同時に参加がありました。\n1台ずつ × を押し直してください。" :
                     seat.Ready ? (seat.Keyboard ? "キーボード" : "PAD " + seat.Id) + "  /  相手の準備を待っています" :
                     "接続中のパッド  " + input.Devices + " 台\nEnter で空いている席をキーボードに割り当て";
@@ -166,35 +188,41 @@ namespace MasterRelay
             }
 
             bool kb = seat.Keyboard;
-            string action = kb ? (player == 0 ? "E" : "Space") : "○";
+            bool cheer=voice.Cheer && !breath;
+            string action = kb ? (cheer ? (player==0?"Q":"R") : (player == 0 ? "E" : "Space")) : (cheer?"A / ×":"Y / △");
             string move = kb ? (player == 0 ? "WASD" : "矢印") : "左スティック";
             if (!support)
             {
-                keys.text = (kb ? (player == 0 ? "A / D  横移動     W / S  加速・減速" : "← / →  横移動     ↑ / ↓  加速・減速") :
-                    "左スティック     左右で移動    上下で加速・減速");
+                keys.text = (kb ? (player == 0 ? "A / D  レーン     W / S  加速・減速" : "← / →  レーン     ↑ / ↓  加速・減速") :
+                    "左スティック     左右でレーン変更    上下で加速・減速");
                 return;
             }
             if (breath || !game.Race.Running)
             {
                 status.gameObject.SetActive(false);
-                keys.text = breath ? "中央で " + action + "    体力 " + game.readyAbove + " 超で復帰" : "スタートを待っています";
+                if(breath)
+                    message.text=game.GoingInfield ? "コース内側へ移動中" :
+                        game.InMinigame ? "深呼吸    中央で " + action + "    体力 " + game.readyAbove + " 超で復帰" : "呼吸が整った！";
+                else keys.text = "スタートを待っています";
                 return;
             }
             if (!status.gameObject.activeSelf) status.gameObject.SetActive(true);
             if (shots != voice.Shots) { shots = voice.Shots; flashUntil = Time.unscaledTime + .8f; }
             bool fired = Time.unscaledTime < flashUntil;
-            string reload = kb ? (player == 0 ? "Q" : "R") : "□";
-            string center = kb ? (player == 0 ? "C" : "/") : "×";
+            string reload = action;
+            string center = kb ? (player == 0 ? "C" : "/") : "X / □";
             string prompt;
             switch (voice.State)
             {
-                case M_VoiceWordShooter.Phase.Listening: prompt = "発声中   離して威力を確定"; break;
-                case M_VoiceWordShooter.Phase.Armed: prompt = action + "   もう一度押して発射"; break;
+                case M_VoiceWordShooter.Phase.Listening: prompt = "発声中   離すと発射"; break;
                 case M_VoiceWordShooter.Phase.Empty: prompt = reload + "   長押しでリロード"; break;
-                default: prompt = action + "   押しながら発声"; break;
+                default: prompt = action + "   長押しで発声・離すと発射"; break;
             }
+            if(voice.Hint.Length>0) prompt=voice.Hint;
             keys.text = move + "   照準      " + center + (voice.Cheer ? "   追尾      " : "   相手切替      ") + prompt;
-            word.text = (!mic.IsReceiving ? "マイク未接続   M で再試行" :
+            word.text = (!game.Shooter.Ready ? "Tools > Master > 4 で TextGP を設定" :
+                voice.NextWord.Length==0 ? "Voice の単語設定を確認" :
+                !mic.IsReceiving ? "マイク未接続   M で再試行" :
                 (voice.Cheer ? "応援    " : voice.IsFever ? "FEVER    " : "") +
                 (voice.State == M_VoiceWordShooter.Phase.Empty ? "未装填" : voice.LoadedWord));
             bool empty = voice.State == M_VoiceWordShooter.Phase.Empty;

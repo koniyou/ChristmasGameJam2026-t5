@@ -13,6 +13,14 @@ public sealed class M_RaceManager : MonoBehaviour
     [SerializeField] private M_TrackRunner playerRunner;
     [SerializeField, Min(1)] private int totalLaps = 6;
     [SerializeField] private string resultSceneName = "M_Result";
+    [Header("バトン交換")]
+    [Range(1,8)] public int exchangeLane=1;
+    [Min(2)] public float exchangeZone=18;
+    [Min(.05f)] public float tolerance=.55f;
+    public float DistanceToPass => Mathf.Max(0, playerRunner.StopAt-playerRunner.TotalDistance);
+    public bool NeedsPass => Lap<totalLaps && Running;
+    private readonly M_Exchange exchange = new M_Exchange();
+    private M_BatonView baton;
     [Header("順位画像")]
     [SerializeField] private Sprite firstSprite, secondSprite;
     [Header("コース上の位置。1周を 0〜1 で指定")]
@@ -35,6 +43,7 @@ public sealed class M_RaceManager : MonoBehaviour
     private Image rankImage;
     private TMP_Text lapText;
     private int[] legs;
+    private float[] finishAt;
     private bool finished;
     private int lastLap, lastRank;
 
@@ -42,6 +51,8 @@ public sealed class M_RaceManager : MonoBehaviour
     {
         relay = GetComponent<M_LocalRelayManager>();
         legs = new int[players.Length];
+        finishAt = new float[players.Length];
+        for(int i=0;i<players.Length;i++) finishAt[i]=float.PositiveInfinity;
         foreach (var r in players) nextCheckpoints[r] = 1;
         if (players.Length == 0 || players[0] != playerRunner)
             throw new System.InvalidOperationException("Players の先頭に Player を登録してください。");
@@ -49,12 +60,62 @@ public sealed class M_RaceManager : MonoBehaviour
     }
     private void Start()
     {
+        exchangeLane=Mathf.Clamp(exchangeLane,1,playerRunner.LaneCount);
+        for(int i=0;i<players.Length;i++)
+        {
+            players[i].StopAt=i==0?players[i].LapLength:totalLaps*players[i].LapLength;
+            for(int k=0;k<i;k++)
+                foreach(var a in players[i].GetComponentsInChildren<Collider>(true))
+                    foreach(var b in players[k].GetComponentsInChildren<Collider>(true))
+                        Physics.IgnoreCollision(a,b,true);
+        }
+        baton=new M_BatonView(playerRunner);
         rankImage = GameObject.FindGameObjectWithTag("rank").GetComponent<Image>();
         lapText = GameObject.FindGameObjectWithTag("rap").GetComponent<TMP_Text>();
         UpdateRanking();
     }
+    [Header("追い抜き")]
+    [Range(0,2)] public float laneGap=1.05f;
+
+    // 全員が動く前の距離を使う。接触ダメージなしで前走者に合わせる。
+    public void PrepareLanes()
+    {
+        foreach(var r in players)
+        {
+            r.TrafficLimit=float.PositiveInfinity;
+            if(laneGap<=0 || r.AtLine) continue;
+            foreach(var front in players)
+            {
+                if(front==r || front.AtLine || front.CurrentLane!=r.CurrentLane) continue;
+                float gap=front.TotalDistance-r.TotalDistance;
+                if(gap<=0 || gap>laneGap+4) continue;
+                float limit=M_Rules.SafeStep(gap,laneGap,front.CurrentSpeed*front.Multiplier*Time.deltaTime);
+                r.TrafficLimit=Mathf.Min(r.TrafficLimit,limit);
+            }
+        }
+    }
+    public void CancelExchange() { exchange.Reset(); }
+    public void BatonInput(bool give,bool receive)
+    {
+        exchange.Tick(Seconds,NeedsPass && DistanceToPass<=exchangeZone,playerRunner.InLane(exchangeLane),
+            give,receive,tolerance);
+    }
+    public string ExchangeHint(bool support,string button)
+    {
+        if(!NeedsPass || DistanceToPass>Mathf.Max(52,exchangeZone)) return "";
+        string label=$"バトン  {exchangeLane} レーン   残り {Mathf.CeilToInt(DistanceToPass)} m   ";
+        if(!playerRunner.InLane(exchangeLane))
+            return label + (support?"走者の移動を待とう":(playerRunner.CurrentLane>exchangeLane?"右へ →":"← 左へ"));
+        if(DistanceToPass>exchangeZone) return label + button + " の準備";
+        if(exchange.Matched) return "バトン OK！   レーンを保ったまま交代地点へ";
+        if(exchange.Missed) return "タイミングを合わせて  " + button + "  を押し直そう";
+        if(support ? exchange.Received : exchange.Gave) return label+"相手の入力待ち";
+        return label+button+(support?"  受け取る！":"  渡す！");
+    }
+
     public void OnPlayerCheckpoint(M_TrackRunner r, int number)
     {
+        if (r && r.Clockwise && number<4) number=4-number;
         if (!Running || !r || !nextCheckpoints.TryGetValue(r, out int next) || number != next) return;
         nextCheckpoints[r] = number % 4 + 1;
         if (r == playerRunner) relay.onCheckpoint.Invoke(number);
@@ -63,15 +124,28 @@ public sealed class M_RaceManager : MonoBehaviour
     {
         if (!Running || !relay.IsPlaying || Time.deltaTime <= 0) return;
         Seconds += Time.deltaTime;
+        baton.Draw(NeedsPass,DistanceToPass,exchangeLane);
+        if (!playerRunner.InLane(exchangeLane)) exchange.Reset();
         for (int i = 0; i < players.Length; ++i)
         {
             var r = players[i];
-            int now = M_Rules.Completed(r.TotalDistance, r.LapLength, totalLaps);
+            if(i==0 && (!r.AtLine || (NeedsPass && !exchange.Matched))) continue;
+            int now=i==0 ? legs[0]+1 : r.AtLine?totalLaps:M_Rules.Completed(r.TotalDistance,r.LapLength,totalLaps);
             while (legs[i] < now)
             {
                 ++legs[i];
-                if (legs[i] == totalLaps) break;
-                if (i == 0) relay.PassBaton();
+                if (legs[i] == totalLaps)
+                {
+                    finishAt[i]=Seconds-r.FinishLead;
+                    break;
+                }
+                if (i == 0)
+                {
+                    exchange.Reset();
+                    baton.Pass();
+                    r.BeginLeg(legs[0]+1);
+                    relay.PassBaton();
+                }
                 else if (r.TryGetComponent<M_COMController>(out var cpu)) cpu.NextLeg();
             }
         }
@@ -90,7 +164,7 @@ public sealed class M_RaceManager : MonoBehaviour
         Rank = 1;
         float d = playerRunner.TotalDistance;
         for (int i = 1; i < players.Length; ++i)
-            if (players[i].TotalDistance > d) ++Rank;
+            if (legs[i]==totalLaps ? finishAt[i] < finishAt[0] : players[i].TotalDistance > d) ++Rank;
         if (lastLap == Lap && lastRank == Rank) return;
         lastLap = Lap; lastRank = Rank;
         rankImage.sprite = Rank == 1 ? firstSprite : Rank == 2 ? secondSprite : null;

@@ -8,24 +8,26 @@ namespace MasterRelay
             public int Id { get; private set; } = -1;
             public int Join { get; private set; } = -1;
             public int Action { get; private set; } = -1;
-            public int Reload { get; private set; } = -1;
+            public int Heckle { get; private set; } = -1;
+            public int Target { get; private set; } = -1;
             public bool Vacant => Id < 0;
             public bool Keyboard => Id == 0;
-            public bool Ready => Keyboard || Reload >= 0;
+            public bool Ready => Keyboard || Target >= 0;
 
-            internal void Clear() { Id = Join = Action = Reload = -1; }
+            internal void Clear() { Id = Join = Action = Heckle = Target = -1; }
             internal void UseKeyboard() { Clear(); Id = 0; }
             internal void Bind(int id, int key, bool standard)
             {
                 Id = id;
                 Join = key;
-                if (standard) { Action = 1; Reload = 2; }
+                if (standard) { Action = 1; Heckle = 3; Target = 2; }
             }
             internal void MapButton(int button)
             {
-                if (button < 0 || button == Join || button == Action) return;
+                if (button < 0 || button == Join || button == Action || button == Heckle) return;
                 if (Action < 0) Action = button;
-                else if (Reload < 0) Reload = button;
+                else if (Heckle < 0) Heckle = button;
+                else if (Target < 0) Target = button;
             }
         }
 

@@ -30,7 +30,7 @@ public class M_COMController : MonoBehaviour
     [SerializeField] private float exhaustedSpeed = 10f;
 
     [Header("走行位置")]
-    [SerializeField] private float insideOffset = 0.4f;
+    [SerializeField] private float laneSpeed = 6f;
 
     private M_TrackRunner trackRunner;
     private M_StaminaController staminaController;
@@ -39,7 +39,7 @@ public class M_COMController : MonoBehaviour
     private RunState currentState = RunState.Normal;
     private M_TrackRunner targetRival;
 
-    private bool initialized;
+    private int passingLane;
 
     private void Start()
     {
@@ -69,19 +69,24 @@ public class M_COMController : MonoBehaviour
         {
             return;
         }
-        if (!initialized)
+        if(Time.deltaTime<=0) return;
+        if(trackRunner.AtLine)
         {
-            trackRunner.SetLateralOffset(
-                trackRunner.InitialLateralOffset - insideOffset
-            );
-
-            initialized = true;
+            if(TryGetComponent<CharacterController>(out var c) && c.enabled)
+            {
+                var animator=GetComponentInChildren<Animator>();
+                if(animator) animator.speed=0;
+            }
+            enabled=false;
+            return;
         }
+        if (passingLane==0) passingLane=trackRunner.HomeLane;
 
         if (staminaController.CurrentStamina <= 0f)
         {
             currentState = RunState.Normal;
             targetRival = null;
+            trackRunner.Steer(trackRunner.HomeLane,laneSpeed);
             trackRunner.SetSpeed(exhaustedSpeed);
             return;
         }
@@ -116,6 +121,15 @@ public class M_COMController : MonoBehaviour
             }
         }
 
+        bool passing = currentState==RunState.Overtaking && targetRival;
+        if (!passing) passingLane=trackRunner.HomeLane;
+        else if (targetRival.CurrentLane==trackRunner.HomeLane && passingLane==trackRunner.HomeLane)
+        {
+            int home = trackRunner.HomeLane;
+            passingLane=home<trackRunner.LaneCount ? home+1 : home-1;
+        }
+        trackRunner.Steer(passingLane,laneSpeed);
+
         float targetSpeed = normalSpeed;
         float cost = normalCost;
 
@@ -143,7 +157,7 @@ public class M_COMController : MonoBehaviour
 
     public void NextLeg()
     {
-        initialized = false;
+        passingLane = trackRunner.HomeLane;
         currentState = RunState.Normal;
         targetRival = null;
         staminaController.RestorePercent(100);

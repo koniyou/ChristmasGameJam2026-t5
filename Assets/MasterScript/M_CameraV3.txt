@@ -1,0 +1,37 @@
+クリスマスジャム26　マスター更新版 v3
+v2 で TextGP 設定済みの M_Game 向け
+
+■ 導入
+再生を止め、変更を保存してから更新パッケージを全項目 Import する。
+Assets/MasterScript 内の5本を更新し、補助スクリプト3本を追加する。M_Game、FBX、プレハブ、入力設定は上書きしない。
+M_Game を開いて再生。Tools → Master → 4 の再実行は不要。Inspector の新しい項目を共有する場合は M_Game を一度保存する。
+声の文字は、v2 で作った MasterGlyphs 経由で Assets/Nobe/TextGP/TextGP.fbx の21メッシュを引き続き使用する。
+
+■ 走り終えたプレイヤー
+バトンを渡すと、その人のカメラだけが元の走者の位置・向き・画角を引き継ぐ。
+約2秒でトラックの内側へ移動する。相方のレースと操作はそのまま続く。
+到着すると深呼吸が始まり、0.62秒で人物を左に、校舎を奥に収める。ゲージと判定は画面下部。
+息を整えたら0.82秒でその場の一人称に戻り、次のターゲットへ向き直る。
+野次で体力が尽きた場合は歩かずその場で深呼吸に入る。
+走行中は既存の走者、退場時は同じ外見の RunnerGP の手足を動かす。深呼吸は既存の Mutant Breathing Idle を使用。
+ゴールから約31mを2秒に短縮したため、自然な歩行速度より速い。ゆっくり見せる場合は Walk Seconds を延ばす。
+
+■ M_Game → Master Race → M_SupportView
+Rest Point はトラック中心からの相対位置。初期値は (6, 0, 0)。X を増やすとゴール側へ寄る。
+Walk Seconds は退場時間、Frame Seconds は深呼吸画角への移動時間、Return Seconds は一人称へ戻る時間。
+Screen X は人物の横位置、Screen Height は画面に占める目標の高さ。Breath Fov は深呼吸時の画角。
+Turn To Camera は体の向きの補正、Look Up はカメラを見上げる角度。左右分割時も画面ごとの幅で調整する。
+Match Runner Height は走者の脚の長さを基準に身長を合わせる。Show Body はオンにして使用する。
+
+■ M_Game → Master Race → M_BallShooter
+COMの野次役を内側に3人配置。走者の位置と進行方向に応じて発射役を選ぶ。
+声を出す動作をしてから頭に追従する口元から単語を発射。飛び始めた後は弾道が固定される。
+Caller Positions は3人の配置。コース原点からの相対座標で、配列の順番は COM1、COM2、COM3。
+Caller Model が空の場合は自動で Breathing Model を使う。差し替える場合は同じ Mixamo 骨格の立ち姿を推奨。
+Call Preparation は発射前動作、Warning Seconds は発射から到達までの秒数。
+
+■ 再生して見る箇所
+Enter でキーボード参加。1周目のバトンは1レーン、残り18m以内に 1P が F、2P が Enter を押す。
+1Pの画面で移動と深呼吸を確認。中央で E を押し、体力90を超えたら一人称に復帰する。
+次の交代では2Pが Space で深呼吸。最終周は交代なし。
+Unity 実機での見え方、接地、歩幅、画角、マイクの感度は実際の機材で確認する。
