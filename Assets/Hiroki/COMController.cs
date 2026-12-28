@@ -1,43 +1,79 @@
+
 using UnityEngine;
 
+[RequireComponent(typeof(TrackRunner))]
+[RequireComponent(typeof(StaminaController))]
 public class COMController : MonoBehaviour
 {
-    [Header("移動設定")]
-    public float moveSpeed = 5f;
+    [Header("加速・減速設定")]
+    [SerializeField] private float acceleration = 30f;
+    [SerializeField] private float deceleration = 20f;
 
-    [Header("旋回設定")]
-    public float rotationSpeed = 60f;
+    [Header("スタミナ消費設定")]
+    [SerializeField] private float accelerationCost = 4f;
+    [SerializeField] private float decelerationCost = 1f;
+    [SerializeField] private float normalCost = 1f;
 
-    private Rigidbody rb;
-    private float groundHeight;
+    [Header("スタミナ0のときの速度")]
+    [SerializeField] private float exhaustedSpeed = 10f;
 
-    void Start()
+    [Header("自動操作の時間設定")]
+    [SerializeField] private float accelerationTime = 3f;
+    [SerializeField] private float decelerationTime = 2f;
+
+    private TrackRunner trackRunner;
+    private StaminaController staminaController;
+
+    private float actionTimer;
+    private bool isAccelerating = true;
+
+    private void Start()
     {
-        rb = GetComponent<Rigidbody>();
-        groundHeight = rb.position.y;
+        trackRunner = GetComponent<TrackRunner>();
+        staminaController = GetComponent<StaminaController>();
     }
 
-    void FixedUpdate()
+    private void Update()
     {
-        // 先に旋回
-        Quaternion nextRotation =
-            rb.rotation * Quaternion.Euler(
-                0f,
-                rotationSpeed * Time.fixedDeltaTime,
-                0f
+        if (staminaController.CurrentStamina <= 0f)
+        {
+            trackRunner.SetSpeed(exhaustedSpeed);
+            return;
+        }
+
+        actionTimer += Time.deltaTime;
+
+        float currentSpeed = trackRunner.CurrentSpeed;
+
+        if (isAccelerating)
+        {
+            currentSpeed += acceleration * Time.deltaTime;
+
+            staminaController.ConsumeStamina(
+                accelerationCost * Time.deltaTime
             );
 
-        rb.MoveRotation(nextRotation);
+            if (actionTimer >= accelerationTime)
+            {
+                isAccelerating = false;
+                actionTimer = 0f;
+            }
+        }
+        else
+        {
+            currentSpeed -= deceleration * Time.deltaTime;
 
-        // 旋回後の向きに合わせて前進
-        Vector3 moveDirection = nextRotation * Vector3.forward;
+            staminaController.ConsumeStamina(
+                decelerationCost * Time.deltaTime
+            );
 
-        Vector3 nextPosition =
-            rb.position + moveDirection * moveSpeed * Time.fixedDeltaTime;
+            if (actionTimer >= decelerationTime)
+            {
+                isAccelerating = true;
+                actionTimer = 0f;
+            }
+        }
 
-        // 高さを固定
-        nextPosition.y = groundHeight;
-
-        rb.MovePosition(nextPosition);
+        trackRunner.SetSpeed(currentSpeed);
     }
 }

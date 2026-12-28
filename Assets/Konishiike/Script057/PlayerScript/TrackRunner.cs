@@ -8,12 +8,18 @@ public sealed class TrackRunner : MonoBehaviour
     [Tooltip("シーンに配置した JamTrack の Oval を指定")]
     [SerializeField] private MeshFilter track;
 
+    [Header("レーン設定")]
     [SerializeField, Range(1, 8)] private int lane = 1;
+    [SerializeField, Range(1, 8)] private int centerLane = 4;
+
+    [Header("走行設定")]
     [SerializeField, Min(0)] private float speed = 5f;
     [SerializeField] private bool reverse;
     [SerializeField] private float heightOffset = 0.01f;
     [SerializeField] private float yawOffset;
     [SerializeField] private float startOffset;
+
+    [Header("左右移動")]
     [SerializeField] private float lateralOffset;
 
     private CharacterController controller;
@@ -24,8 +30,24 @@ public sealed class TrackRunner : MonoBehaviour
     private float distance;
     private int laneCount;
     private float startDistance;
+    private float initialLateralOffset;
 
     public float Progress { get; private set; }
+
+    // スタートからの累積走行距離
+    public float TotalDistance { get; private set; }
+
+    // 現在の走行速度
+    public float CurrentSpeed => speed;
+
+    // Laneで設定した初期位置
+    public float InitialLateralOffset => initialLateralOffset;
+
+    // 走行速度を変更する
+    public void SetSpeed(float newSpeed)
+    {
+        speed = Mathf.Max(0f, newSpeed);
+    }
 
     private void Start()
     {
@@ -58,6 +80,14 @@ public sealed class TrackRunner : MonoBehaviour
                 enabled = false;
                 return;
         }
+
+        // レーン番号を補正
+        lane = Mathf.Clamp(lane, 1, laneCount);
+        centerLane = Mathf.Clamp(centerLane, 1, laneCount);
+
+        // Laneで指定した初期位置をLane4基準に変換
+        initialLateralOffset = (lane - centerLane) * laneWidth;
+        lateralOffset = initialLateralOffset;
 
         float scale = track.transform.TransformVector(Vector3.right).magnitude;
 
@@ -100,10 +130,9 @@ public sealed class TrackRunner : MonoBehaviour
 
     private void Advance(float metres)
     {
-        lane = Mathf.Clamp(lane, 1, laneCount);
-
+        // 左右移動の中心となるレーンの半径
         float radius =
-            innerRadius + (lane - 0.5f) * laneWidth + lateralOffset;
+            innerRadius + (centerLane - 0.5f) * laneWidth;
 
         float arc = Mathf.PI * radius;
         float halfLap = arc + 2f * halfStraight;
@@ -112,9 +141,12 @@ public sealed class TrackRunner : MonoBehaviour
         float direction = reverse ? -1f : 1f;
 
         Vector3 tangent;
+
+        // 前進距離の計算
         Sample(distance, radius, arc, halfLap, out tangent);
 
         float scale = t.TransformVector(tangent).magnitude;
+
         if (scale < 0.00001f) return;
 
         distance = Mathf.Repeat(
@@ -122,7 +154,22 @@ public sealed class TrackRunner : MonoBehaviour
             2f * halfLap
         );
 
-        Vector3 point = Sample(distance, radius, arc, halfLap, out tangent);
+        TotalDistance += metres;
+
+        // 基本の走行位置
+        Vector3 point = Sample(
+            distance,
+            radius,
+            arc,
+            halfLap,
+            out tangent
+        );
+
+        // コースに対する横方向
+        Vector3 right = Vector3.Cross(Vector3.up, tangent).normalized;
+
+        // 左右移動を位置にだけ反映
+        point += right * lateralOffset;
 
         Vector3 forward = t.TransformVector(tangent) * direction;
 
@@ -131,7 +178,6 @@ public sealed class TrackRunner : MonoBehaviour
         Vector3 targetPosition =
             t.TransformPoint(point) + t.up * heightOffset;
 
-        // Transformを直接移動せず、衝突判定を通して移動
         controller.Move(targetPosition - transform.position);
 
         transform.rotation =
