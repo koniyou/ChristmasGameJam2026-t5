@@ -23,6 +23,9 @@ public sealed class TrackRunner : MonoBehaviour
     private float laneWidth;
     private float distance;
     private int laneCount;
+    private float startDistance;
+
+    public float Progress { get; private set; }
 
     private void Start()
     {
@@ -70,6 +73,7 @@ public sealed class TrackRunner : MonoBehaviour
             (reverse ? -startOffset : startOffset) / scale;
 
         Advance(0f);
+        startDistance = distance;
     }
 
     private void SetDimensions(float half, float inner, float width, int count)
@@ -132,6 +136,13 @@ public sealed class TrackRunner : MonoBehaviour
 
         transform.rotation =
             rotation * Quaternion.Euler(0f, yawOffset, 0f);
+
+        float lapLength = 2f * (Mathf.PI * radius + halfStraight);
+
+        Progress = Mathf.Repeat(
+            direction * (distance - startDistance),
+            lapLength
+        ) / lapLength;
     }
 
     private Vector3 Sample(
