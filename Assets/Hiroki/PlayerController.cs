@@ -1,75 +1,39 @@
 
 using UnityEngine;
 
-[RequireComponent(typeof(CharacterController))]
+[RequireComponent(typeof(TrackRunner))]
 public class PlayerController : MonoBehaviour
 {
-    public float moveSpeed = 5f;
-    public float rotationSpeed = 10f;
+    [Header("左右移動設定")]
+    [SerializeField] private float moveSpeed = 5f;
 
-    private CharacterController controller;
-    private Transform cameraTransform;
-    private float gravity = -9.81f;
-    private float verticalVelocity;
+    [Header("移動範囲")]
+    [SerializeField] private float maxLateralOffset = 2f;
 
-    void Start()
+    private TrackRunner trackRunner;
+    private float lateralPosition;
+
+    private void Start()
     {
-        controller = GetComponent<CharacterController>();
-        cameraTransform = Camera.main.transform;
+        trackRunner = GetComponent<TrackRunner>();
+        lateralPosition = 0f;
+
+        trackRunner.SetLateralOffset(lateralPosition);
     }
 
-    void Update()
+    private void Update()
     {
-        // WASD入力
         float horizontal = Input.GetAxisRaw("Horizontal");
-        float vertical = Input.GetAxisRaw("Vertical");
 
-        // カメラの向きを基準に移動方向を決定
-        Vector3 forward = cameraTransform.forward;
-        Vector3 right = cameraTransform.right;
+        lateralPosition +=
+            horizontal * moveSpeed * Time.deltaTime;
 
-        forward.y = 0f;
-        right.y = 0f;
-
-        forward.Normalize();
-        right.Normalize();
-
-        Vector3 moveDirection =
-            forward * vertical + right * horizontal;
-
-        moveDirection = Vector3.ClampMagnitude(
-            moveDirection, 1f
+        lateralPosition = Mathf.Clamp(
+            lateralPosition,
+            -maxLateralOffset,
+            maxLateralOffset
         );
 
-        // 重力
-        if (controller.isGrounded)
-        {
-            verticalVelocity = -2f;
-        }
-        else
-        {
-            verticalVelocity += gravity * Time.deltaTime;
-        }
-
-        // 移動
-        Vector3 velocity =
-            moveDirection * moveSpeed;
-
-        velocity.y = verticalVelocity;
-
-        controller.Move(velocity * Time.deltaTime);
-
-        // 移動方向に回転
-        if (moveDirection.magnitude > 0.1f)
-        {
-            Quaternion targetRotation =
-                Quaternion.LookRotation(moveDirection);
-
-            transform.rotation = Quaternion.Slerp(
-                transform.rotation,
-                targetRotation,
-                rotationSpeed * Time.deltaTime
-            );
-        }
+        trackRunner.SetLateralOffset(lateralPosition);
     }
 }

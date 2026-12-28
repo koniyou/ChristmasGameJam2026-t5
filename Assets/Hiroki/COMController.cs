@@ -8,30 +8,36 @@ public class COMController : MonoBehaviour
     [Header("旋回設定")]
     public float rotationSpeed = 60f;
 
+    private Rigidbody rb;
     private float groundHeight;
 
     void Start()
     {
-        groundHeight = transform.position.y;
+        rb = GetComponent<Rigidbody>();
+        groundHeight = rb.position.y;
     }
 
-    void Update()
+    void FixedUpdate()
     {
-        // 前進
-        transform.Translate(
-            Vector3.forward * moveSpeed * Time.deltaTime
-        );
+        // 先に旋回
+        Quaternion nextRotation =
+            rb.rotation * Quaternion.Euler(
+                0f,
+                rotationSpeed * Time.fixedDeltaTime,
+                0f
+            );
+
+        rb.MoveRotation(nextRotation);
+
+        // 旋回後の向きに合わせて前進
+        Vector3 moveDirection = nextRotation * Vector3.forward;
+
+        Vector3 nextPosition =
+            rb.position + moveDirection * moveSpeed * Time.fixedDeltaTime;
 
         // 高さを固定
-        transform.position = new Vector3(
-            transform.position.x,
-            groundHeight,
-            transform.position.z
-        );
+        nextPosition.y = groundHeight;
 
-        // 旋回
-        transform.Rotate(
-            Vector3.up * rotationSpeed * Time.deltaTime
-        );
+        rb.MovePosition(nextPosition);
     }
 }
