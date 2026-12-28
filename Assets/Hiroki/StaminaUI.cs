@@ -1,24 +1,27 @@
+
 using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
 
 public class StaminaUI : MonoBehaviour
 {
+    [Header("スタミナ")]
     [SerializeField] private StaminaController stamina;
-    [SerializeField] private Slider staminaSlider;
 
-    private Image fillImage;
+    [Header("ゲージ")]
+    [SerializeField] private Image fillImage;
+
+    [Header("色の設定")]
+    [SerializeField] private Color highColor = Color.green;
+    [SerializeField] private Color middleColor = Color.yellow;
+    [SerializeField] private Color lowColor = Color.red;
+
     private TMP_Text staminaText;
 
     private void Start()
     {
-        staminaSlider.minValue = 0f;
-        staminaSlider.maxValue = stamina.MaxStamina;
-
-        fillImage = staminaSlider.fillRect.GetComponent<Image>();
-
-        // Stamiタグのオブジェクトを取得
-        GameObject textObject = GameObject.FindGameObjectWithTag("Stami");
+        GameObject textObject =
+            GameObject.FindGameObjectWithTag("Stami");
 
         if (textObject != null)
         {
@@ -32,9 +35,17 @@ public class StaminaUI : MonoBehaviour
 
     private void Update()
     {
-        staminaSlider.value = stamina.CurrentStamina;
+        if (stamina == null || fillImage == null) return;
+        if (stamina.MaxStamina <= 0) return;
 
-        // 数字を表示
+        float ratio = Mathf.Clamp01(
+            stamina.CurrentStamina / stamina.MaxStamina
+        );
+
+        // ゲージの表示量だけを変更する
+        fillImage.fillAmount = ratio;
+
+        // 数値表示
         if (staminaText != null)
         {
             staminaText.text =
@@ -43,13 +54,22 @@ public class StaminaUI : MonoBehaviour
                 + Mathf.CeilToInt(stamina.MaxStamina);
         }
 
-        float ratio = stamina.CurrentStamina / stamina.MaxStamina;
-
-        if (ratio > 0.5f)
-            fillImage.color = Color.green;
-        else if (ratio > 0.25f)
-            fillImage.color = Color.yellow;
+        // 色の変更
+        if (ratio >= 0.5f)
+        {
+            fillImage.color = Color.Lerp(
+                middleColor,
+                highColor,
+                (ratio - 0.5f) / 0.5f
+            );
+        }
         else
-            fillImage.color = Color.red;
+        {
+            fillImage.color = Color.Lerp(
+                lowColor,
+                middleColor,
+                ratio / 0.5f
+            );
+        }
     }
 }
