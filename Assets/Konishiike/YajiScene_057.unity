@@ -683,6 +683,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1936696148}
   - component: {fileID: 1936696147}
+  - component: {fileID: 1936696149}
   m_Layer: 0
   m_Name: MikeTest
   m_TagString: Untagged
@@ -722,6 +723,33 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1936696149
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1936696146}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 77ce27efd0fed4d1ebcae3007724e74c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  words:
+  - "\u304A\u3063\u305D\uFF01"
+  - "\u307E\u3060\u305D\u3053\uFF1F"
+  - "\u3078\u3044\u3078\u3044\uFF01"
+  reloadSeconds: 2
+  fever: 0
+  fireMode: 0
+  fireHoldSeconds: 0.3
+  minimumDb: -40
+  fullPowerDb: -10
+  keyboardTest: 1
+  showPanel: 1
+  OnFired:
+    m_PersistentCalls:
+      m_Calls: []
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
