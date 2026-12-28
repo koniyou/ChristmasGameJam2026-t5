@@ -1,79 +1,182 @@
 
 using UnityEngine;
+using System.Collections.Generic;
 
 [RequireComponent(typeof(TrackRunner))]
 [RequireComponent(typeof(StaminaController))]
 public class COMController : MonoBehaviour
 {
-    [Header("加速・減速設定")]
+    private enum RunState
+    {
+        Normal,
+        Overtaking,
+        Defending
+    }
+
+    [Header("速度設定")]
+    [SerializeField] private float normalSpeed = 10f;
+    [SerializeField] private float maxSpeed = 13f;
     [SerializeField] private float acceleration = 30f;
     [SerializeField] private float deceleration = 20f;
 
-    [Header("スタミナ消費設定")]
-    [SerializeField] private float accelerationCost = 4f;
-    [SerializeField] private float decelerationCost = 1f;
-    [SerializeField] private float normalCost = 1f;
+    [Header("ライバルとの距離")]
+    [SerializeField] private float catchUpDistance = 20f;
+    [SerializeField] private float defendDistance = 8f;
+    [SerializeField] private float overtakeLeadDistance = 3f;
 
-    [Header("スタミナ0のときの速度")]
+    [Header("スタミナ設定")]
+    [SerializeField] private float normalCost = 1f;
+    [SerializeField] private float boostCost = 4f;
     [SerializeField] private float exhaustedSpeed = 10f;
 
-    [Header("自動操作の時間設定")]
-    [SerializeField] private float accelerationTime = 3f;
-    [SerializeField] private float decelerationTime = 2f;
+    [Header("走行位置")]
+    [SerializeField] private float insideOffset = 0.4f;
 
     private TrackRunner trackRunner;
     private StaminaController staminaController;
+    private TrackRunner[] rivals;
 
-    private float actionTimer;
-    private bool isAccelerating = true;
+    private RunState currentState = RunState.Normal;
+    private TrackRunner targetRival;
+
+    private bool initialized;
 
     private void Start()
     {
         trackRunner = GetComponent<TrackRunner>();
         staminaController = GetComponent<StaminaController>();
+
+        TrackRunner[] allRunners = FindObjectsOfType<TrackRunner>();
+
+        List<TrackRunner> rivalList = new List<TrackRunner>();
+
+        foreach (TrackRunner runner in allRunners)
+        {
+            if (runner != trackRunner)
+            {
+                rivalList.Add(runner);
+            }
+        }
+
+        rivals = rivalList.ToArray();
+
+        trackRunner.SetSpeed(normalSpeed);
     }
 
     private void Update()
     {
+        if (!initialized)
+        {
+            trackRunner.SetLateralOffset(
+                trackRunner.InitialLateralOffset - insideOffset
+            );
+
+            initialized = true;
+        }
+
         if (staminaController.CurrentStamina <= 0f)
         {
+            currentState = RunState.Normal;
+            targetRival = null;
             trackRunner.SetSpeed(exhaustedSpeed);
             return;
         }
 
-        actionTimer += Time.deltaTime;
-
-        float currentSpeed = trackRunner.CurrentSpeed;
-
-        if (isAccelerating)
+        // 通常時は追い抜く相手を探す
+        if (currentState == RunState.Normal)
         {
-            currentSpeed += acceleration * Time.deltaTime;
-
-            staminaController.ConsumeStamina(
-                accelerationCost * Time.deltaTime
-            );
-
-            if (actionTimer >= accelerationTime)
-            {
-                isAccelerating = false;
-                actionTimer = 0f;
-            }
+            FindTarget();
         }
-        else
+
+        // 追い抜き中の相手を確認
+        if (currentState == RunState.Overtaking)
         {
-            currentSpeed -= deceleration * Time.deltaTime;
-
-            staminaController.ConsumeStamina(
-                decelerationCost * Time.deltaTime
-            );
-
-            if (actionTimer >= decelerationTime)
+            if (targetRival == null ||
+                trackRunner.TotalDistance >=
+                targetRival.TotalDistance + overtakeLeadDistance)
             {
-                isAccelerating = true;
-                actionTimer = 0f;
+                currentState = RunState.Normal;
+                targetRival = null;
             }
         }
 
-        trackRunner.SetSpeed(currentSpeed);
+        // 防御対象が遠ざかったら通常に戻る
+        if (currentState == RunState.Defending)
+        {
+            if (targetRival == null ||
+                trackRunner.TotalDistance -
+                targetRival.TotalDistance > defendDistance)
+            {
+                currentState = RunState.Normal;
+                targetRival = null;
+            }
+        }
+
+        float targetSpeed = normalSpeed;
+        float cost = normalCost;
+
+        if (currentState == RunState.Overtaking ||
+            currentState == RunState.Defending)
+        {
+            targetSpeed = maxSpeed;
+            cost = boostCost;
+        }
+
+        float changeRate = targetSpeed > trackRunner.CurrentSpeed
+            ? acceleration
+            : deceleration;
+
+        float speed = Mathf.MoveTowards(
+            trackRunner.CurrentSpeed,
+            targetSpeed,
+            changeRate * Time.deltaTime
+        );
+
+        trackRunner.SetSpeed(speed);
+        staminaController.ConsumeStamina(cost * Time.deltaTime);
     }
+
+
+    private void FindTarget()
+    {
+        float nearestGap = float.MaxValue;
+        TrackRunner nearestRival = null;
+
+        foreach (TrackRunner rival in rivals)
+        {
+            if (rival == null)
+            {
+                continue;
+            }
+
+            float gap =
+                rival.TotalDistance - trackRunner.TotalDistance;
+
+            // COM2はCOMが近くにいるとき、すぐには追い抜かない
+            if (CompareTag("COM2") && rival.CompareTag("COM"))
+            {
+                if (Mathf.Abs(gap) < 5f)
+                {
+                    continue;
+                }
+            }
+
+            // 前方にいるライバルを探す
+            if (gap > 0f && gap <= catchUpDistance)
+            {
+                if (gap < nearestGap)
+                {
+                    nearestGap = gap;
+                    nearestRival = rival;
+                }
+            }
+        }
+
+        if (nearestRival != null)
+        {
+            targetRival = nearestRival;
+            currentState = RunState.Overtaking;
+        }
+    }
+
 }

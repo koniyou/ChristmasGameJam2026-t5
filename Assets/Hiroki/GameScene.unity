@@ -583,6 +583,7 @@ GameObject:
   - component: {fileID: 617086890}
   - component: {fileID: 617086889}
   - component: {fileID: 617086888}
+  - component: {fileID: 617086896}
   - component: {fileID: 617086892}
   - component: {fileID: 617086893}
   - component: {fileID: 617086891}
@@ -674,16 +675,16 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 69b7a082bad414aa9801df6e2156f428, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  moveSpeed: 20
+  moveSpeed: 10
   maxLateralOffset: 4
-  centerPosition: 4
+  centerPosition: 4.5
   acceleration: 30
-  deceleration: 1
+  deceleration: 10
   accelerationCost: 4
   decelerationCost: 1
   normalCost: 2
-  exhaustedSpeed: 1
-  normalSpeed: 20
+  exhaustedSpeed: 5
+  normalSpeed: 10
 --- !u!143 &617086892
 CharacterController:
   m_ObjectHideFlags: 0
@@ -706,7 +707,7 @@ CharacterController:
   m_Height: 1
   m_Radius: 0.5
   m_SlopeLimit: 45
-  m_StepOffset: 0.3
+  m_StepOffset: 0
   m_SkinWidth: 0.05
   m_MinMoveDistance: 0.001
   m_Center: {x: 0, y: 0.5, z: 0}
@@ -732,7 +733,7 @@ Rigidbody:
     m_Bits: 0
   m_ImplicitCom: 1
   m_ImplicitTensor: 1
-  m_UseGravity: 1
+  m_UseGravity: 0
   m_IsKinematic: 0
   m_Interpolate: 0
   m_Constraints: 116
@@ -752,7 +753,7 @@ MonoBehaviour:
   track: {fileID: 2057213217}
   lane: 1
   centerLane: 4
-  speed: 20
+  speed: 10
   reverse: 0
   heightOffset: 0.5
   yawOffset: 0
@@ -771,6 +772,27 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   maxStamina: 200
+--- !u!135 &617086896
+SphereCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 617086886}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 1
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Radius: 0.5
+  m_Center: {x: 0, y: 0, z: 0}
 --- !u!1 &648387106
 GameObject:
   m_ObjectHideFlags: 0
@@ -867,7 +889,7 @@ SphereCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Radius: 0.5
+  m_Radius: 0.4
   m_Center: {x: 0, y: 0, z: 0}
 --- !u!23 &648387111
 MeshRenderer:
@@ -928,9 +950,9 @@ Transform:
   m_GameObject: {fileID: 648387106}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: -1816, y: 56, z: -597}
-  m_LocalScale: {x: 1, y: 0.99935216, z: 1}
-  m_ConstrainProportionsScale: 1
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 708245509}
   m_Father: {fileID: 0}
@@ -942,19 +964,22 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 648387106}
-  m_Enabled: 0
+  m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 8d98b9aed6d5147cb906914341eb6198, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  normalSpeed: 10
+  maxSpeed: 12
   acceleration: 30
   deceleration: 10
-  accelerationCost: 4
-  decelerationCost: 1
+  catchUpDistance: 12
+  defendDistance: 8
+  overtakeLeadDistance: 3
   normalCost: 2
-  exhaustedSpeed: 10
-  accelerationTime: 3
-  decelerationTime: 2
+  boostCost: 4
+  exhaustedSpeed: 5
+  insideOffset: 0.4
 --- !u!114 &648387115
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -970,7 +995,7 @@ MonoBehaviour:
   track: {fileID: 2057213217}
   lane: 2
   centerLane: 4
-  speed: 20
+  speed: 10
   reverse: 0
   heightOffset: 0.5
   yawOffset: 0
@@ -988,7 +1013,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b558386a0d1714c91a53d09c6ce7eed1, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  maxStamina: 3
+  maxStamina: 200
 --- !u!1 &672829120
 GameObject:
   m_ObjectHideFlags: 0
@@ -1953,7 +1978,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 330, y: -88}
+  m_AnchoredPosition: {x: 385, y: -113}
   m_SizeDelta: {x: 200, y: 50}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &1212699120
@@ -2039,7 +2064,7 @@ MonoBehaviour:
   m_VertexBufferAutoSizeReduction: 0
   m_useMaxVisibleDescender: 1
   m_pageToDisplay: 1
-  m_margin: {x: 0, y: 0, z: 0, w: 0}
+  m_margin: {x: -57.952515, y: 0, z: 31.86322, w: 0}
   m_isUsingLegacyAnimationComponent: 0
   m_isVolumetricText: 0
   m_hasFontAssetChanged: 0
@@ -2443,8 +2468,8 @@ GameObject:
   - component: {fileID: 1569785413}
   - component: {fileID: 1569785414}
   m_Layer: 0
-  m_Name: COM
-  m_TagString: COM
+  m_Name: COM2
+  m_TagString: COM2
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
@@ -2521,7 +2546,7 @@ SphereCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Radius: 0.5
+  m_Radius: 0.4
   m_Center: {x: 0, y: 0, z: 0}
 --- !u!23 &1569785409
 MeshRenderer:
@@ -2582,9 +2607,9 @@ Transform:
   m_GameObject: {fileID: 1569785404}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: -2260, y: 56, z: -597}
-  m_LocalScale: {x: 1, y: 0.99935216, z: 1}
-  m_ConstrainProportionsScale: 1
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 931879417}
   m_Father: {fileID: 0}
@@ -2596,19 +2621,22 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1569785404}
-  m_Enabled: 0
+  m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 8d98b9aed6d5147cb906914341eb6198, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  normalSpeed: 10
+  maxSpeed: 13
   acceleration: 30
   deceleration: 10
-  accelerationCost: 4
-  decelerationCost: 1
+  catchUpDistance: 12
+  defendDistance: 8
+  overtakeLeadDistance: 3
   normalCost: 2
-  exhaustedSpeed: 10
-  accelerationTime: 3
-  decelerationTime: 2
+  boostCost: 4
+  exhaustedSpeed: 5
+  insideOffset: 0.4
 --- !u!114 &1569785413
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -2624,7 +2652,7 @@ MonoBehaviour:
   track: {fileID: 2057213217}
   lane: 3
   centerLane: 4
-  speed: 20
+  speed: 10
   reverse: 0
   heightOffset: 0.5
   yawOffset: 0
@@ -2642,7 +2670,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b558386a0d1714c91a53d09c6ce7eed1, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  maxStamina: 3
+  maxStamina: 200
 --- !u!1 &1595733048
 GameObject:
   m_ObjectHideFlags: 0
@@ -2941,7 +2969,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: -181, y: -283}
+  m_AnchoredPosition: {x: -181, y: -299}
   m_SizeDelta: {x: 200, y: 50}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &1920436370

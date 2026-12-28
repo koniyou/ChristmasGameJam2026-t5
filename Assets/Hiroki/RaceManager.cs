@@ -98,11 +98,7 @@ public class RaceManager : MonoBehaviour
         {
             TrackRunner player = ranking[i];
 
-            result += rankNames[i] + " : "
-                + player.name
-                + "  / Lap : "
-                + lapCounts[player]
-                + "\n";
+            result += rankNames[i] + " : " + player.name + "\n";
         }
 
         rankText.text = result;
