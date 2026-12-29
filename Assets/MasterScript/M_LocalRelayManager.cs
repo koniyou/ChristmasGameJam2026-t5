@@ -38,6 +38,10 @@ namespace MasterRelay
         [Range(30, 720)] public float aimAssistSpeed = 240f;
         [Header("Display / Controls")]
         public bool forceSplitScreen;
+#if UNITY_EDITOR
+        [Tooltip("Gameビューを2つ開き、Display 1 と 2 を選びます。再生中は F2 で切替。")]
+        public bool previewTwoDisplays;
+#endif
         [Tooltip("動作確認用。T でリザルトへスキップ")]
         public bool allowTestSkip = true;
         public string Countdown { get; set; } = "";
@@ -53,8 +57,12 @@ namespace MasterRelay
         public string Feedback => Time.time < noticeUntil ? notice : "";
         public M_RaceManager Race { get; private set; }
         private readonly M_AimAssist assist = new M_AimAssist();
-        public int TargetIndex => assist.Index;
-        public M_TrackRunner LockedRunner => assist.Locked && !Breathing ? Race.Players[TargetIndex] : null;
+        public bool Receiving => Race && Race.Receiving;
+        public Vector3 ReceiverHand => presentation ? presentation.ReceiverHand : runner.transform.position;
+        public Vector3 ReceiverMouth => presentation ? presentation.ReceiverMouth : supportCamera.transform.position;
+        public void FollowNewRunner() { if (presentation) presentation.FollowNewRunner(); }
+        public int TargetIndex => Receiving ? 0 : assist.Index;
+        public M_TrackRunner LockedRunner => Receiving ? runner : assist.Locked && !Breathing ? Race.Players[TargetIndex] : null;
         private int grade;
         private float breathStart, gradeUntil, noticeUntil;
         private string notice;
@@ -104,6 +112,9 @@ namespace MasterRelay
             presentation = GetComponent<M_SupportView>();
             swapped = M_Flow.Swapped;
             forceSplitScreen |= M_Flow.ForceSplit;
+#if UNITY_EDITOR
+            previewTwoDisplays=M_Flow.PreviewTwo ?? previewTwoDisplays;
+#endif
             if (M_Flow.Keyboard) inputs.Seats.FillKeyboard();
             M_Flow.Keyboard = false;
             oldBackground = Application.runInBackground;
@@ -172,8 +183,11 @@ namespace MasterRelay
 #if !UNITY_EDITOR
             if (activating) return;
 #endif
+#if UNITY_EDITOR
+            dual = previewTwoDisplays && !forceSplitScreen;
+            M_Flow.PreviewTwo=dual;
+#else
             dual = false;
-#if !UNITY_EDITOR
             if (!forceSplitScreen && Display.displays.Length > 1)
             {
                 try
@@ -225,7 +239,16 @@ namespace MasterRelay
                 return;
             }
             if (inputs.FlipPressed) { M_Flow.Swapped = swapped = !swapped; Route(); }
-            if (inputs.SplitPressed) { M_Flow.ForceSplit = forceSplitScreen = !forceSplitScreen; RefreshDisplays(); }
+            if (inputs.SplitPressed)
+            {
+#if UNITY_EDITOR
+                previewTwoDisplays=!dual;
+                forceSplitScreen=false;
+#else
+                M_Flow.ForceSplit = forceSplitScreen = !forceSplitScreen;
+#endif
+                RefreshDisplays();
+            }
             if (inputs.MicPressed) { CancelInput(); mic.StartMic(); }
             bool remap = Input.GetKeyDown(KeyCode.F3);
             if (inputs.ResetPressed || remap)
@@ -244,6 +267,9 @@ namespace MasterRelay
             Wait(!inputs.Seats.Ready);
             if (!IsPlaying || Time.timeScale <= 0 || !Race.Running) return;
             Race.PrepareLanes();
+            M_RelayInput.Frame run = inputs.Read(runnerIndex);
+            M_RelayInput.Frame aid = inputs.Read(1 - runnerIndex, true);
+            UpdateExchange(aid.pace,Time.deltaTime);
             if (Breathing && presentation)
             {
                 bool previouslyPlaying=presentation.Playing;
@@ -268,8 +294,6 @@ namespace MasterRelay
                 assist.Reset();
             }
 
-            M_RelayInput.Frame run = inputs.Read(runnerIndex);
-            M_RelayInput.Frame aid = inputs.Read(1 - runnerIndex, true);
             if (readyBefore) Race.BatonInput(run.baton,aid.baton);
             driver.Drive = new Vector2(run.stick.x, invertDriveY ? -run.stick.y : run.stick.y);
             // 移動中も新しい走者のスティックと双方のバトン入力は有効。
@@ -296,9 +320,10 @@ namespace MasterRelay
             M_Rules.Section phase = Race.Section;
             bool home = phase == M_Rules.Section.Cheer;
             bool idle = !usingTriggers && voiceKey == KeyCode.None;
-            bool pressed = idle && shooter.Ready && (aid.triggerDown || aid.pressed != KeyCode.None);
-            bool cheer = voice.Cheer;
-            if (idle)
+            bool allowMic = SupportEnergy>0 && (!Receiving || aid.pad || !aid.selectHeckle);
+            bool pressed = idle && allowMic && shooter.Ready && (aid.triggerDown || aid.pressed != KeyCode.None);
+            bool cheer = Receiving || voice.Cheer;
+            if (idle && !Receiving)
             {
                 if (aid.selectHeckle || aid.selectCheer) cheer = aid.selectCheer;
                 else if (!aid.pad && !pressed && home != homeStraight) cheer = home;
@@ -309,10 +334,10 @@ namespace MasterRelay
                 voiceKey = usingTriggers ? KeyCode.None : aid.pressed;
             }
             homeStraight = home;
-            voice.Mode(cheer, phase == M_Rules.Section.Fever || (home && cheer));
+            voice.Mode(cheer, Receiving || phase == M_Rules.Section.Fever || (home && cheer));
 
-            cycleAim = aid.center;
-            aim = Vector2.ClampMagnitude(aid.stick, 1);
+            cycleAim = !Receiving && aid.center;
+            aim = Receiving ? Vector2.zero : Vector2.ClampMagnitude(aid.stick, 1);
             if (!usingTriggers && voiceKey == KeyCode.None) return;
             if (pressed)
             {
@@ -329,8 +354,32 @@ namespace MasterRelay
             }
         }
 
+        private void UpdateExchange(float pace, float dt)
+        {
+            bool wasMoving = Race.Relocating, wasReceiving = Receiving;
+            Race.AdvanceReceiver(pace,dt);
+            if (!wasMoving && Race.Relocating && Breathing)
+            {
+                // 深呼吸中でも相方を待たせない。残った体力をそのまま引き継ぐ。
+                CancelInput();
+                Breathing=false;
+                if (presentation) presentation.EndBreath();
+            }
+            if (wasReceiving || !Receiving) return;
+            // 直線に入ったとき、発声中の応援だけは引き継ぐ。野次を応援に変換しない。
+            if (Breathing || (!voice.Cheer && (usingTriggers || voiceKey != KeyCode.None))) CancelInput();
+            Breathing=false;
+            assist.Reset();
+            cycleAim=false;
+            aim=Vector2.zero;
+            if (presentation) presentation.BeginReceive();
+            voice.Mode(true,true);
+        }
+
         private void LateUpdate()
         {
+            // 走者の Update で境界を越えたフレームにもカメラを切り替える。距離は二重に進めない。
+            if (IsPlaying && Race.Running && !Receiving && Time.deltaTime>0) UpdateExchange(0,0);
             AimCamera();
             DrawHud();
         }
@@ -344,6 +393,11 @@ namespace MasterRelay
 
         private void AimCamera()
         {
+            if (Receiving && presentation)
+            {
+                presentation.DrawReceive();
+                return;
+            }
             Transform t = supportCamera.transform;
             Vector3 eye = presentation ? presentation.Eye : t.position;
             if (Breathing && presentation)
@@ -393,7 +447,7 @@ namespace MasterRelay
             if(!shooter.Shoot(word, power, supportCamera)) return;
             onWordFired.Invoke(word, power, supportCamera);
             SupportEnergy = Mathf.Max(0, SupportEnergy - M_Rules.VoiceCost(word.Length, power, costPerLetter, loudVoiceCost));
-            if (SupportEnergy <= 0) StartBreath();
+            if (SupportEnergy <= 0 && !Receiving && !Race.Relocating) StartBreath();
         }
         public void Hit(M_TrackRunner who, bool cheer, bool fromCom = false)
         {

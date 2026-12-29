@@ -35,6 +35,16 @@ public class M_PlayerController : MonoBehaviour
     [SerializeField] private float minSpeed = 6;
     public Vector2 Drive { get; set; }
 
+    private float coastUntil;
+    public void TakeBaton(float approachSpeed)
+    {
+        if (!trackRunner) return;
+        LaneGoal=trackRunner.CurrentLane;
+        direction=0;
+        trackRunner.SetSpeed(Mathf.Clamp(approachSpeed,minSpeed,maxSpeed));
+        coastUntil=Time.time+.65f;
+    }
+
     private void Start()
     {
         trackRunner = GetComponent<M_TrackRunner>();
@@ -57,6 +67,12 @@ public class M_PlayerController : MonoBehaviour
     // 左右移動
     private void MoveSideways()
     {
+        if (trackRunner.FixedLane != 0)
+        {
+            LaneGoal=trackRunner.FixedLane;
+            direction=0;
+            return;
+        }
         int step = M_Exchange.LaneStep(Drive.x,trackRunner.Clockwise);
         if (step != 0 && (direction != step || Time.time >= repeatAt))
         {
@@ -97,7 +113,8 @@ public class M_PlayerController : MonoBehaviour
         }
         else
         {
-            currentSpeed = normalSpeed;
+            currentSpeed = Time.time < coastUntil
+                ? Mathf.MoveTowards(currentSpeed,normalSpeed,6f*Time.deltaTime) : normalSpeed;
 
             staminaController.ConsumeStamina(
                 normalCost * Time.deltaTime

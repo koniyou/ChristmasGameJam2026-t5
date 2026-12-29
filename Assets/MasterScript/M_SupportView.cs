@@ -25,6 +25,17 @@ public sealed class M_SupportView : MonoBehaviour
     [Tooltip("Match Runner Height がオフの場合、または脚の長さが取得できない場合の身長")]
     [Range(1,2.5f)] public float modelHeight = 1.75f;
     public float Height { get; private set; }
+    [Header("バトンを受け取る側")]
+    [Range(.15f,1.8f)] public float receiveBlendSeconds=.85f;
+    [Range(2.5f,6f)] public float receiveCameraDistance=3.8f;
+    [Range(.2f,1.2f)] public float turnForwardSeconds=.52f;
+    private Frame receiveFrom;
+    private Vector3 orbitOffset, orbitFocus;
+    private float receiveTime, orbitStart=-10f, orbitFov, baseRunnerFov;
+    private bool receivingView;
+    public Vector3 ReceiverHand => actor != null ? actor.ReceivingHand : relay.runner.transform.position+Vector3.up*.4f;
+    public Vector3 ReceiverMouth => actor != null ? actor.Mouth : view.transform.position;
+
     [Header("バトンを渡した後")]
     [Tooltip("Oval400 原点からの移動先。X がゴール側、Y が高さ、Z が直線方向")]
     public Vector3 restPoint = new Vector3(6,0,0);
@@ -60,7 +71,20 @@ public sealed class M_SupportView : MonoBehaviour
     private Frame first,leaving;
     private Vector3 Mark => track.TransformPoint(restPoint);
     private Quaternion BodyFacing => track.rotation*Quaternion.Euler(0,bodyYaw+turnToCamera,0);
-    public Vector3 Eye => Mark+track.up*(Height*.855f)+BodyFacing*eyeOffset;
+    private Vector3 EyeHeight => track.up*(Height*.855f)+BodyFacing*eyeOffset;
+    private bool InTransit => relay.Race && relay.Race.Relocating;
+    private bool hideOwnBody;
+    private Vector3 ReadyPoint => relay.runner.GroundAhead(relay.Race.ReceiverGap,relay.Race.exchangeLane);
+    // 距離に合わせて移動し、相方の加減速や一時停止があっても直線の入口で合流する。
+    private Vector3 TravelPoint => Vector3.Lerp(Mark,ReadyPoint,M_Sideline.Ease(relay.Race.Travel));
+    public Vector3 Eye => (InTransit ? TravelPoint : Mark)+EyeHeight;
+    public void EndBreath() { seq.EndForExchange(); }
+
+    // 内野から移動する姿は走者に見せ、本人のカメラが頭の中にある間だけ非表示にする。
+    private void OnEnable() { Camera.onPreCull+=BeforeView; Camera.onPostRender+=AfterView; }
+    private void OnDisable() { Camera.onPreCull-=BeforeView; Camera.onPostRender-=AfterView; }
+    private void BeforeView(Camera c) { if (hideOwnBody && c==view) actor?.Show(false); }
+    private void AfterView(Camera c) { if (hideOwnBody && c==view) actor?.Show(true); }
 
     private struct Frame
     {
@@ -102,6 +126,17 @@ public sealed class M_SupportView : MonoBehaviour
 
     public void Begin(bool afterPass)
     {
+        if (receivingView && afterPass)
+        {
+            // 交代直前の後方カメラを新しい走者のローカル座標に保存。
+            Transform body=relay.runner.transform;
+            orbitOffset=body.InverseTransformPoint(view.transform.position);
+            orbitFocus=body.InverseTransformPoint(view.transform.position+view.transform.forward*receiveCameraDistance);
+            orbitStart=Time.time;
+            orbitFov=view.fieldOfView;
+            baseRunnerFov=relay.runnerCamera.fieldOfView;
+        }
+        receivingView=false;
         seq.Start(afterPass,walkSeconds,frameSeconds,returnSeconds);
         first=new Frame(afterPass ? relay.runnerCamera : view);
         var runner=relay.runner.transform;
@@ -112,6 +147,70 @@ public sealed class M_SupportView : MonoBehaviour
         if(cone) cone.SetActive(false);
         Draw(first.rotation);
     }
+    public void BeginReceive()
+    {
+        receiveFrom=new Frame(view);
+        receiveTime=Time.time;
+        receivingView=true;
+        seq.EndForExchange();
+        if (cone) cone.SetActive(false);
+    }
+
+    public void DrawReceive()
+    {
+        var race=relay.Race;
+        var run=race.Approach;
+        float gap=race.ReceiverGap;
+        Vector3 foot=relay.runner.GroundAhead(gap,race.exchangeLane);
+        Vector3 up=track.up;
+        Vector3 forward=(relay.runner.GroundAhead(gap+1f,race.exchangeLane)-foot).normalized;
+        var incoming=relay.runner.transform.position+up*relay.targetHeight;
+        float near=1f-Mathf.InverseLerp(1f,6f,gap);
+        if (actor!=null)
+        {
+            actor.Show(true);
+            actor.Place(foot,Quaternion.LookRotation(forward,up));
+            actor.LookBack(Time.time,run.Speed,run.Stride*2f*Mathf.PI,near);
+        }
+        // 前方から味方の方を見る。近づいたときは横へ回り込んで二人が重ならないようにする。
+        Vector3 back=Vector3.ProjectOnPlane(incoming-foot,up).normalized;
+        if (back.sqrMagnitude<.001f) back=-forward;
+        float side=Mathf.Clamp(view.aspect,.6f,1.25f);
+        Vector3 offset=Vector3.Cross(up,back)*(side*(.9f+near*1.35f));
+        Vector3 position=foot-back*(receiveCameraDistance-near*.75f)+offset+up*(Height*.94f+.55f*near);
+        Vector3 center=Vector3.Lerp(incoming,foot+up*(.54f*Height),near*.42f);
+        var goal=new Frame(position,Quaternion.LookRotation(center-position,up),52);
+        float t=M_Sideline.Ease((Time.time-receiveTime)/Mathf.Max(.1f,receiveBlendSeconds));
+        Frame f=Frame.Mix(receiveFrom,goal,t);
+        f.position+=up*(1.1f*Mathf.Sin(t*Mathf.PI));
+        hideOwnBody=(f.position-(foot+EyeHeight)).sqrMagnitude<.55f*.55f;
+        Apply(f);
+    }
+
+    // 通常の追従カメラの LateUpdate が終わってから、視点を走者の背後へ回す。
+    public void FollowNewRunner()
+    {
+        if (orbitStart<0) return;
+        Camera cam=relay.runnerCamera;
+        float t=M_Sideline.Ease((Time.time-orbitStart)/Mathf.Max(.1f,turnForwardSeconds));
+        if (t>=1f) { cam.fieldOfView=baseRunnerFov; orbitStart=-10f; return; }
+        var body=relay.runner.transform;
+        Vector3 end=body.InverseTransformPoint(cam.transform.position);
+        Vector3 endFocus=body.InverseTransformPoint(cam.transform.position+cam.transform.forward*3.3f);
+        // 水平方向の角度と半径を別々に補間し、向きが正反対でも走者を突き抜けないようにする。
+        float from=Mathf.Atan2(orbitOffset.x,orbitOffset.z)*Mathf.Rad2Deg;
+        float to=Mathf.Atan2(end.x,end.z)*Mathf.Rad2Deg;
+        float angle=Mathf.LerpAngle(from,to,t)*Mathf.Deg2Rad;
+        float radius=Mathf.Lerp(Vector3.ProjectOnPlane(orbitOffset,Vector3.up).magnitude,
+            Vector3.ProjectOnPlane(end,Vector3.up).magnitude,t);
+        Vector3 p=new Vector3(Mathf.Sin(angle)*radius,0,Mathf.Cos(angle)*radius);
+        p.y=Mathf.Lerp(orbitOffset.y,end.y,t)+Mathf.Sin(Mathf.PI*t)*.52f;
+        Vector3 point=body.TransformPoint(p);
+        Vector3 focus=body.TransformPoint(Vector3.Lerp(orbitFocus,endFocus,t));
+        cam.transform.SetPositionAndRotation(point,Quaternion.LookRotation(focus-point,body.up));
+        cam.fieldOfView=Mathf.Lerp(orbitFov,baseRunnerFov,t);
+    }
+
     public void Step(float dt)
     {
         seq.Advance(dt);
@@ -172,6 +271,7 @@ public sealed class M_SupportView : MonoBehaviour
     public void Draw(Quaternion aim)
     {
         if(!view) return;
+        hideOwnBody=false;
         if(Walking)
         {
             float t=seq.Elapsed/seq.WalkSeconds;
@@ -201,6 +301,22 @@ public sealed class M_SupportView : MonoBehaviour
             previousEase=t;
             Animate(Mark,BodyFacing,0,0,1-M_Sideline.Ease(t/.76f),t<.84f);
             Apply(f);
+        }
+        else if(InTransit)
+        {
+            Vector3 foot=TravelPoint;
+            Vector3 path=ReadyPoint-Mark;
+            float progress=relay.Race.Travel;
+            if(path.sqrMagnitude>.001f)
+            {
+                Vector3 forward=relay.runner.GroundAhead(relay.Race.ReceiverGap+1,relay.Race.exchangeLane)-ReadyPoint;
+                var turn=Quaternion.Slerp(Quaternion.LookRotation(path,track.up),Quaternion.LookRotation(forward,track.up),
+                    M_Sideline.Ease((progress-.8f)/.2f));
+                float walk=Mathf.Clamp01(progress*(1-progress)*9f);
+                Animate(foot,turn,walk,(foot-Mark).magnitude*1.57f,0,true);
+                hideOwnBody=true;
+            }
+            Apply(new Frame(foot+EyeHeight,aim,normalFov));
         }
         else
         {

@@ -18,7 +18,23 @@ public sealed class M_RaceManager : MonoBehaviour
     [Min(2)] public float exchangeZone=18;
     [Min(.05f)] public float tolerance=.55f;
     public float DistanceToPass => Mathf.Max(0, playerRunner.StopAt-playerRunner.TotalDistance);
-    public bool NeedsPass => Lap<totalLaps && Running;
+    [Tooltip("一人称で内野から直線へ移動し始める位置。0.75 は第3・第4コーナーの中間")]
+    [Range(.5f,.95f)] public float receiveStart = .75f;
+    [Tooltip("ホーム直線の手前から指定レーンに合流する距離（m）")]
+    [Min(0f)] public float mergeMetres=12f;
+    [Range(4f,14f)] public float receiverPace=8.5f;
+    [Range(1f,3f)] public float handReach=1.85f;
+    private bool passedThisLap;
+    private readonly M_RunUp approach=new M_RunUp();
+    public M_RunUp Approach => approach;
+    public bool NeedsPass => Lap<totalLaps && Running && !passedThisLap;
+    public bool Relocating => NeedsPass && approach.Active && !approach.Moving;
+    public bool Receiving => NeedsPass && approach.Moving;
+    private float MoveStart => Mathf.Max(playerRunner.HomeStraight+.1f,(1f-receiveStart)*playerRunner.LapLength);
+    public float Travel => Mathf.InverseLerp(MoveStart,playerRunner.HomeStraight,DistanceToPass);
+    public float ReceiverGap => approach.Gap(DistanceToPass);
+    public bool CanPass => Receiving && DistanceToPass<=exchangeZone && playerRunner.InLane(exchangeLane)
+        && approach.Reachable(DistanceToPass,handReach);
     private readonly M_Exchange exchange = new M_Exchange();
     private M_BatonView baton;
     [Header("順位画像")]
@@ -85,6 +101,15 @@ public sealed class M_RaceManager : MonoBehaviour
     // 全員が動く前の距離を使う。接触ダメージなしで前走者に合わせる。
     public void PrepareLanes()
     {
+        for (int i=0;i<players.Length;i++)
+        {
+            var r=players[i];
+            bool needs=i==0 ? NeedsPass : legs[i]<totalLaps-1;
+            float left=(legs[i]+1)*r.LapLength-r.TotalDistance;
+            float toStraight=left-r.HomeStraight;
+            int lane=i==0 ? exchangeLane : r.HomeLane==exchangeLane ? playerRunner.HomeLane : r.HomeLane;
+            r.ApproachLane(needs && toStraight<=mergeMetres ? lane : 0,toStraight);
+        }
         foreach(var r in players)
         {
             r.TrafficLimit=float.PositiveInfinity;
@@ -100,22 +125,35 @@ public sealed class M_RaceManager : MonoBehaviour
         }
     }
     public void CancelExchange() { exchange.Reset(); }
+    public void AdvanceReceiver(float input,float dt)
+    {
+        if (!NeedsPass) return;
+        float left=DistanceToPass;
+        if (!approach.Active && left>MoveStart) return;
+        approach.Step(left, playerRunner.HomeStraight, input, dt, receiverPace);
+        if (!approach.Moving) return;
+        // 走者が受け手を突き抜けないよう、手の届く距離からは二人で並走する。
+        playerRunner.TrafficLimit=Mathf.Min(playerRunner.TrafficLimit,Mathf.Max(0,left-approach.Left));
+    }
     public void BatonInput(bool give,bool receive)
     {
-        exchange.Tick(Seconds,NeedsPass && DistanceToPass<=exchangeZone,playerRunner.InLane(exchangeLane),
-            give,receive,tolerance);
+        exchange.Tick(Seconds,CanPass,playerRunner.InLane(exchangeLane),give,receive,tolerance);
     }
     public string ExchangeHint(bool support,string button)
     {
-        if(!NeedsPass || DistanceToPass>Mathf.Max(52,exchangeZone)) return "";
-        string label=$"バトン  {exchangeLane} レーン   残り {Mathf.CeilToInt(DistanceToPass)} m   ";
-        if(!playerRunner.InLane(exchangeLane))
-            return label + (support?"走者の移動を待とう":(playerRunner.CurrentLane>exchangeLane?"右へ →":"← 左へ"));
-        if(DistanceToPass>exchangeZone) return label + button + " の準備";
-        if(exchange.Matched) return "バトン OK！   レーンを保ったまま交代地点へ";
-        if(exchange.Missed) return "タイミングを合わせて  " + button + "  を押し直そう";
-        if(support ? exchange.Received : exchange.Gave) return label+"相手の入力待ち";
-        return label+button+(support?"  受け取る！":"  渡す！");
+        if (!NeedsPass) return "";
+        if (!CanPass)
+        {
+            if (Relocating && support) return $"受け渡し地点へ移動中    直線まで {Mathf.Max(0,DistanceToPass-playerRunner.HomeStraight):0} m";
+            if (!Receiving) return playerRunner.FixedLane!=0 ? $"{exchangeLane} レーンに合流中" : "";
+            string lane=$"{exchangeLane} レーン固定";
+            if (!support) return lane + $"    受け手まで {ReceiverGap:0.0} m";
+            return lane + $"    味方まで {ReceiverGap:0.0} m    " +
+                (approach.Left<=0 ? "味方を待とう" : "上下で速度調整");
+        }
+        if (exchange.Missed) return "タイミングを合わせて  " + button + "  を押し直そう";
+        if (support ? exchange.Received : exchange.Gave) return "入力 OK！  相手の入力待ち";
+        return button + (support ? "  バトンを受け取る！" : "  バトンを渡す！") + "    2人でタイミングを合わせよう";
     }
 
     public void OnPlayerCheckpoint(M_TrackRunner r, int number)
@@ -129,12 +167,23 @@ public sealed class M_RaceManager : MonoBehaviour
     {
         if (!Running || !relay.IsPlaying || Time.deltaTime <= 0) return;
         Seconds += Time.deltaTime;
-        baton.Draw(NeedsPass,DistanceToPass,exchangeLane);
-        if (!playerRunner.InLane(exchangeLane)) exchange.Reset();
+        baton.Draw();
+        if (Receiving && exchange.Matched)
+        {
+            // 受け渡しはその場で成立。周回数と走行距離は実際にラインを越えるまで進めない。
+            passedThisLap=true;
+            exchange.Reset();
+            playerRunner.ApproachLane(0,0);
+            baton.Pass(relay.ReceiverHand,ReceiverGap);
+            relay.driver.TakeBaton(approach.Speed);
+            approach.Reset();
+            relay.PassBaton();
+        }
+        relay.FollowNewRunner();
         for (int i = 0; i < players.Length; ++i)
         {
             var r = players[i];
-            if(i==0 && (!r.AtLine || (NeedsPass && !exchange.Matched))) continue;
+            if(i==0 && (!r.AtLine || NeedsPass)) continue;
             int now=i==0 ? legs[0]+1 : r.AtLine?totalLaps:M_Rules.Completed(r.TotalDistance,r.LapLength,totalLaps);
             while (legs[i] < now)
             {
@@ -146,10 +195,8 @@ public sealed class M_RaceManager : MonoBehaviour
                 }
                 if (i == 0)
                 {
-                    exchange.Reset();
-                    baton.Pass();
+                    passedThisLap=false;
                     r.BeginLeg(legs[0]+1);
-                    relay.PassBaton();
                 }
                 else if (r.TryGetComponent<M_COMController>(out var cpu)) cpu.NextLeg();
             }

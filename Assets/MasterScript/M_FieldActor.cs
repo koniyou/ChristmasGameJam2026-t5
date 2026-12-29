@@ -192,6 +192,19 @@ public sealed class M_FieldActor : IDisposable
             model.position+=Vector3.up*(pivot.position.y+.053f*height-low);
         }
     }
+    public Vector3 ReceivingHand => arms[0].tip ? arms[0].tip.position : pivot.TransformPoint(new Vector3(-.24f,.48f,-.2f)*height);
+
+    public void LookBack(float clock, float speed, float stride, float reach)
+    {
+        Pose(clock,Mathf.Clamp01(speed/6f),stride,0);
+        // 腰と足は進行方向。上体から左肩越しに振り向いて、左手を後方に出す。
+        if (spine) spine.rotation=Quaternion.AngleAxis(-48f,pivot.up)*spine.rotation;
+        if (head) head.rotation=Quaternion.AngleAxis(-65f,pivot.up)*head.rotation;
+        if (!arms[0].Valid) return;
+        var hand=pivot.TransformPoint(new Vector3(-.11f,.46f,-.29f)*height);
+        arms[0].Reach(Vector3.Lerp(arms[0].tip.position,hand,reach),-pivot.right-pivot.up);
+    }
+
     public void Dispose()
     {
         if(graph.IsValid()) graph.Destroy();

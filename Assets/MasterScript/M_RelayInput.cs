@@ -13,6 +13,7 @@ namespace MasterRelay
         public struct Frame
         {
             public Vector2 stick;
+            public float pace;
             public bool center, baton, breath, anyHeld;
             public KeyCode pressed;
             public bool pad, selectHeckle, selectCheer, triggerDown, triggerHeld;
@@ -134,6 +135,7 @@ namespace MasterRelay
                 f.triggerHeld = s.Pad.MicHeld;
                 if (s.Pad.Dpad.sqrMagnitude > 0) f.stick = s.Pad.Dpad;
             }
+            f.pace = f.stick.y;
             f.pressed = !f.pad && f.selectHeckle ? heckle : !f.pad && f.selectCheer ? cheer :
                 Down(Key.Mouse0) ? Key.Mouse0 : Key.None;
             f.breath = Down(f.pad ? center : heckle) || Down(Key.Mouse0);

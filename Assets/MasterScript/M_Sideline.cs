@@ -26,6 +26,11 @@ public sealed class M_Sideline
         FrameSeconds=Math.Max(.05f,frame);
         ReturnSeconds=Math.Max(.05f,rise);
     }
+    public void EndForExchange()
+    {
+        State=Phase.FirstPerson;
+        Elapsed=0;
+    }
     public void Recover()
     {
         if(!Playing) return;

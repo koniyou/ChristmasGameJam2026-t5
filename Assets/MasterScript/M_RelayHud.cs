@@ -136,7 +136,7 @@ namespace MasterRelay
         {
             private readonly RectTransform root, fill;
             private readonly M_HudPlate face, badge;
-            private readonly Text type, current, next, button;
+            private readonly Text type, current, next, nextTitle, button;
             private readonly Color accent;
             private readonly string title;
             private readonly bool isCheer;
@@ -158,7 +158,7 @@ namespace MasterRelay
 
                 var preview = Node(root, "Next", .5f,.5f,-42 * side,-83,204,68);
                 Shape(preview, Ink, Muted, 12, 2);
-                hud.Label(preview,0,15,184,24,16,accent).text = "次の" + title;
+                nextTitle = hud.Label(preview,0,15,184,24,16,accent);
                 next = hud.Label(preview,0,-12,188,33,23,Color.white);
 
                 var key = Node(root,"Button",.5f,.5f,116 * side,54,78,78);
@@ -174,8 +174,23 @@ namespace MasterRelay
                 root.localScale = new Vector3(scale,scale,1);
             }
 
+            public void DrawRunUp(M_RunUp run,string key)
+            {
+                type.text="助走速度";
+                current.text=$"{run.Speed:0.0} m/s";
+                nextTitle.text="目標速度";
+                next.text=$"{run.Pace:0.0} m/s";
+                button.text=key;
+                button.fontSize=button.resizeTextMaxSize=21;
+                button.color=Color.white;
+                badge.color=Navy;
+                face.SetRim(accent);
+                fill.sizeDelta=new Vector2(206*Mathf.Clamp01(run.Speed/14f),7);
+            }
+
             public void Draw(M_VoiceWordShooter voice, string key, bool auto, bool pad)
             {
+                nextTitle.text = "次の" + title;
                 bool selected = voice.Cheer == isCheer;
                 bool empty = voice.State == M_VoiceWordShooter.Phase.Empty && !auto;
                 bool speaking = selected && voice.State == M_VoiceWordShooter.Phase.Listening;
@@ -276,10 +291,11 @@ namespace MasterRelay
             {
                 string progress = $"  {game.Race.Lap} / {game.Race.Laps} 周";
                 message.text = support ? progress :
-                    ($"レーン {game.runner.CurrentLane}  "+(game.runner.Following?"隣のレーンで追い抜こう":game.runner.Multiplier>1?"加速中":game.runner.Multiplier<1?"減速中":"")) + "     " +
+                    ($"レーン {game.runner.CurrentLane}  "+(game.runner.FixedLane!=0?"":game.runner.Following?"隣のレーンで追い抜こう":game.runner.Multiplier>1?"加速中":game.runner.Multiplier<1?"減速中":"")) + "     " +
                     $" {game.Race.Rank} 位     {progress}     {game.Race.Seconds:0.0} s";
             }
-            if (sight.gameObject.activeSelf != aiming) sight.gameObject.SetActive(aiming);
+            bool showSight=aiming && !game.Receiving;
+            if (sight.gameObject.activeSelf != showSight) sight.gameObject.SetActive(showSight);
             if (waiting)
             {
                 heading.text = !focus ? "ゲーム画面をクリック" :
@@ -301,6 +317,11 @@ namespace MasterRelay
             string move = kb ? (player == 0 ? "WASD" : "矢印") : "左スティック";
             if (!support)
             {
+                if (game.runner.FixedLane!=0)
+                {
+                    keys.text=(kb ? (player==0 ? "W / S" : "↑ / ↓") : "左スティック上下")+"  加速・減速    "+baton+"  バトン";
+                    return;
+                }
                 keys.text = (kb ? (player == 0 ? "A / D  レーン     W / S  加速・減速" : "← / →  レーン     ↑ / ↓  加速・減速") :
                     "左スティック     左右でレーン変更    上下で加速・減速");
                 return;
@@ -313,13 +334,26 @@ namespace MasterRelay
                 else keys.text = "スタートを待っています";
                 return;
             }
+            if (game.Receiving)
+            {
+                string trigger=kb ? cheerKey : "L2 / R2";
+                heckle.DrawRunUp(game.Race.Approach,kb && player==0 ? "W/S" : "↑↓");
+                cheer.Draw(voice,trigger,true,false);
+                string action=game.SupportEnergy<=0 ? "体力切れ    受け渡しは可能" :
+                    !game.Shooter.Ready ? "TextGP 未設定" : !mic.IsReceiving ? "マイク未接続   M で再試行" :
+                    voice.Hint.Length>0 ? voice.Hint :
+                    voice.State==M_VoiceWordShooter.Phase.Listening ? "離して応援" : trigger + " 長押しで応援";
+                message.text=$"{player+1}P    受け取り    味方のみ    {action}";
+                return;
+            }
             bool fever = game.Race.Section == M_Rules.Section.Fever;
             bool home = game.Race.Section == M_Rules.Section.Cheer;
             heckle.Draw(voice, heckleKey, fever, !kb);
             cheer.Draw(voice, cheerKey, fever || home, !kb);
             string target = game.TargetIndex == 0 ? "味方" : game.Race.Players[game.TargetIndex].name;
             string center = kb ? (player == 0 ? "C" : "/") : "△";
-            string info = !game.Shooter.Ready ? "Tools > Master > 4 で TextGP を設定" :
+            string info = game.Race.Relocating && game.SupportEnergy<=0 ? "体力切れ    受け渡しは可能" :
+                !game.Shooter.Ready ? "Tools > Master > 4 で TextGP を設定" :
                 !mic.IsReceiving ? "マイク未接続   M で再試行" :
                 voice.Hint.Length > 0 ? voice.Hint :
                 game.Feedback.Length > 0 ? game.Feedback :

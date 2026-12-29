@@ -39,7 +39,7 @@ public sealed class M_BallShooter : MonoBehaviour
         public Transform obj;
         public Vector3 start, end;
         public int power;
-        public bool cheer, enemy;
+        public bool cheer, enemy, teamOnly;
         public float age, duration;
         public int born;
     }
@@ -74,14 +74,20 @@ public sealed class M_BallShooter : MonoBehaviour
     public bool Shoot(string word,int power,Camera cam)
     {
         if(!Ready || !race.Running || !cam || power<1) return false;
+        if (relay.Receiving && !relay.voice.Cheer) return false;
         Ray ray = cam.ViewportPointToRay(new Vector3(.5f,.5f,0));
         float begin=Mathf.Clamp(spawnDistance,0,rayLength-.1f);
-        Vector3 start = ray.GetPoint(begin);
+        Vector3 start = relay.Receiving ? relay.ReceiverMouth : ray.GetPoint(begin);
         Vector3 direction = ray.direction;
         float speed = Mathf.Max(1f, shootPower);
         // カメラは走者の現在位置に合わせる。追尾完了時だけ発射方向に移動分を加味。
         // 発射後の弾道は固定し、横切った別の走者にも命中する。
         var target = relay.LockedRunner;
+        if (relay.Receiving && target)
+        {
+            Vector3 toRunner=target.transform.position+Vector3.up*relay.targetHeight-start;
+            if (toRunner.sqrMagnitude>.001f) direction=toRunner.normalized;
+        }
         if (target && !target.AtLine)
         {
             Vector3 line = target.transform.position + Vector3.up * relay.targetHeight - start;
@@ -102,7 +108,7 @@ public sealed class M_BallShooter : MonoBehaviour
         var obj=glyphs.CreateWord(word,cheer,enemy);
         if(!obj) return false;
         var s=new Shot { obj=obj, start=start, end=end, duration=Mathf.Max(.01f,duration),
-            power=power, cheer=cheer, enemy=enemy, born=Time.frameCount };
+            power=power, cheer=cheer, enemy=enemy, teamOnly=!enemy && relay.Receiving, born=Time.frameCount };
         Pose(s,start);
         balls.Add(s);
         return true;
@@ -164,8 +170,8 @@ public sealed class M_BallShooter : MonoBehaviour
             M_TrackRunner hit=null;
             for(int i=0;i<race.Players.Length;i++)
             {
-                // COMの妨害だけ自チーム限定。プレイヤーの発声は味方にも敵にも効く。
-                if (s.enemy && i != 0) continue;
+                // 交換中の応援は途中で相手が横切っても味方だけに効く。
+                if ((s.enemy || s.teamOnly) && i != 0) continue;
                 Vector3 current=Vector3.Lerp(last[i],Center(i),dt/Time.deltaTime);
                 Vector3 a=from-last[i], b=to-current;
                 float miss=M_Impact.MissSquared(a.x,a.y,a.z,b.x,b.y,b.z);

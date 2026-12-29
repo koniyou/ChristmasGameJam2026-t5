@@ -63,10 +63,20 @@ public sealed class M_TrackRunner : MonoBehaviour
         StopAt=nextLap*LapLength;
         Progress=0;
     }
+    public float HomeStraight => Mathf.Max(0f,halfStraight * track.transform.TransformVector(Vector3.right).magnitude + startOffset);
+    public int FixedLane { get; private set; }
+    private float toStraight;
+    public void ApproachLane(int number, float metresToStraight)
+    {
+        FixedLane = number;
+        toStraight = Mathf.Max(0f,metresToStraight);
+    }
+    public Vector3 GroundAhead(float metres,int onLane) => Ahead(metres,onLane)-track.transform.up*heightOffset;
     public bool AtLine => TotalDistance >= StopAt - .0005f;
     private float Offset(int number) => (Mathf.Clamp(number,1,laneCount)-centerLane)*laneWidth;
     public void Steer(int number,float rate)
     {
+        if (FixedLane != 0) return;
         lateralOffset = Mathf.MoveTowards(lateralOffset,Offset(number),Mathf.Max(.1f,rate)*Time.deltaTime);
     }
 
@@ -194,6 +204,12 @@ public sealed class M_TrackRunner : MonoBehaviour
             delta=Mathf.Min(delta,TrafficLimit);
             float remaining=Mathf.Max(0,StopAt-TotalDistance);
             FinishLead=delta>remaining && delta>0 ? (1-remaining/delta)*Time.deltaTime : 0;
+            if (FixedLane != 0)
+            {
+                // 直線の少し手前から滑らかに合流し、直線の入口でレーン中心に一致。
+                float t = toStraight <= delta ? 1f : delta / toStraight;
+                lateralOffset = Mathf.Lerp(lateralOffset,Offset(FixedLane),t);
+            }
             Advance(Mathf.Min(delta, remaining));
         }
     }
