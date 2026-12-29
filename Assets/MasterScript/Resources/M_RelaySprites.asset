@@ -17,3 +17,5 @@ MonoBehaviour:
   third: {fileID: 0}
   fourth: {fileID: 0}
   reticle: {fileID: 21300000, guid: dd467f2f9a5e64d0382a5abd11737445, type: 3}
+  thirdPng: {fileID: 2800000, guid: 0852eda4a3e174c0e82e8ccb57d827dc, type: 3}
+  fourthPng: {fileID: 2800000, guid: ed4da539f40f64df0b0ac3cf8bf48577, type: 3}

@@ -81,7 +81,7 @@ namespace MasterRelay
         private float warningUntil, oldScale;
         private bool dual, swapped, paused, initialized, focused = true;
         private KeyCode voiceKey;
-        private bool homeStraight;
+        private bool homeStraight, usingTriggers;
         private bool blocked, oldBackground;
 #if !UNITY_EDITOR
         private bool activating;
@@ -161,6 +161,7 @@ namespace MasterRelay
             if (driver) driver.Drive = Vector2.zero;
             blocked = true;
             voiceKey = KeyCode.None;
+            usingTriggers = false;
             aim = Vector2.zero;
             cycleAim = false;
             assist.Reset();
@@ -226,7 +227,15 @@ namespace MasterRelay
             if (inputs.FlipPressed) { M_Flow.Swapped = swapped = !swapped; Route(); }
             if (inputs.SplitPressed) { M_Flow.ForceSplit = forceSplitScreen = !forceSplitScreen; RefreshDisplays(); }
             if (inputs.MicPressed) { CancelInput(); mic.StartMic(); }
-            if (inputs.ResetPressed) { inputs.Seats.Reset(); warningUntil = 0; Wait(true); return; }
+            bool remap = Input.GetKeyDown(KeyCode.F3);
+            if (inputs.ResetPressed || remap)
+            {
+                CancelInput();
+                inputs.ResetSeats(remap);
+                warningUntil = 0;
+                Wait(true);
+                return;
+            }
             if (!focused) return;
             bool readyBefore = inputs.Seats.Ready;
             inputs.Poll();
@@ -283,33 +292,39 @@ namespace MasterRelay
                 }
                 return;
             }
-            // 区間は自動装填とマウス用の初期選択にだけ使う。収音・装填中は選択を固定。
+            // ○・□ で選択した種類は区間が切り替わっても保持。発声・装填の途中は変更しない。
             M_Rules.Section phase = Race.Section;
             bool home = phase == M_Rules.Section.Cheer;
-            bool pressed = shooter.Ready && voiceKey == KeyCode.None && aid.pressed != KeyCode.None;
+            bool idle = !usingTriggers && voiceKey == KeyCode.None;
+            bool pressed = idle && shooter.Ready && (aid.triggerDown || aid.pressed != KeyCode.None);
             bool cheer = voice.Cheer;
+            if (idle)
+            {
+                if (aid.selectHeckle || aid.selectCheer) cheer = aid.selectCheer;
+                else if (!aid.pad && !pressed && home != homeStraight) cheer = home;
+            }
             if (pressed)
             {
-                voiceKey = aid.pressed;
-                if (voiceKey != KeyCode.Mouse0) cheer = aid.cheerPressed;
+                usingTriggers = aid.triggerDown;
+                voiceKey = usingTriggers ? KeyCode.None : aid.pressed;
             }
-            else if (voiceKey == KeyCode.None && home != homeStraight) cheer = home;
             homeStraight = home;
             voice.Mode(cheer, phase == M_Rules.Section.Fever || (home && cheer));
 
             cycleAim = aid.center;
             aim = Vector2.ClampMagnitude(aid.stick, 1);
-            if (voiceKey == KeyCode.None) return;
+            if (!usingTriggers && voiceKey == KeyCode.None) return;
             if (pressed)
             {
                 if (voice.State == M_VoiceWordShooter.Phase.Empty) voice.ReloadDown();
                 else voice.VoiceDown();
             }
             // 別ボタンの解放や同時押しで発射しない。装填が終わっても押し直すまで収音しない。
-            if (M_RelayInput.Released(voiceKey))
+            if (usingTriggers ? !aid.triggerHeld : M_RelayInput.Released(voiceKey))
             {
                 voice.VoiceUp();
                 voice.ReloadUp();
+                usingTriggers = false;
                 voiceKey = KeyCode.None;
             }
         }

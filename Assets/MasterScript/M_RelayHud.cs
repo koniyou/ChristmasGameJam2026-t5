@@ -174,7 +174,7 @@ namespace MasterRelay
                 root.localScale = new Vector3(scale,scale,1);
             }
 
-            public void Draw(M_VoiceWordShooter voice, string key, bool auto)
+            public void Draw(M_VoiceWordShooter voice, string key, bool auto, bool pad)
             {
                 bool selected = voice.Cheer == isCheer;
                 bool empty = voice.State == M_VoiceWordShooter.Phase.Empty && !auto;
@@ -183,13 +183,16 @@ namespace MasterRelay
                 float amount = speaking ? voice.Power * .01f : loading ? voice.ReloadProgress : 0;
                 button.text = key;
                 button.fontSize = button.resizeTextMaxSize = key.Length > 1 ? 19 : 30;
-                badge.color = speaking || loading ? accent : Navy;
-                button.color = speaking || loading ? Navy : Color.white;
-                face.SetRim(speaking || loading ? Color.white : accent);
+                bool active = speaking || loading || (pad && selected);
+                badge.color = active ? accent : Navy;
+                button.color = active ? Navy : Color.white;
+                face.SetRim(active ? Color.white : pad ? Muted : accent);
                 type.text = title + (speaking ? "    威力 " + voice.Power :
-                    loading ? $"    装填 {voice.ReloadProgress:P0}" : auto ? "    自動装填" : empty ? "" : "    長押しで発声");
+                    loading ? $"    装填 {voice.ReloadProgress:P0}" :
+                    pad ? (selected ? "    選択中" : "    選択") + (auto ? "・自動" : "") :
+                    auto ? "    自動装填" : empty ? "" : "    長押しで発声");
                 string word = voice.Word(isCheer);
-                current.text = word.Length == 0 ? "設定なし" : empty ? "長押しで装填" : word;
+                current.text = word.Length == 0 ? "設定なし" : empty ? (pad ? "L2 / R2 で装填" : "長押しで装填") : word;
                 next.text = empty ? word : voice.Preview(isCheer);
                 fill.sizeDelta = new Vector2(206 * Mathf.Clamp01(amount), 7);
             }
@@ -254,7 +257,7 @@ namespace MasterRelay
             }
             raceInfo.anchoredPosition = new Vector2(0, aiming ? -38 : -110);
             alertBox.anchoredPosition = new Vector2(0, aiming ? -100 : -170);
-            string baton = seat.Keyboard ? (player==0?"F":"Enter") : "B / ○";
+            string baton = seat.Keyboard ? (player==0?"F":"Enter") : "×";
             string cue=waiting?"":game.Race.ExchangeHint(support,baton);
             if(!waiting && !support && cue.Length==0) cue=game.Shooter.Alert;
             alertBox.gameObject.SetActive(cue.Length>0);
@@ -281,18 +284,20 @@ namespace MasterRelay
             {
                 heading.text = !focus ? "ゲーム画面をクリック" :
                     seat.Ready ? "準備 OK" :
-                    seat.Vacant ? (pair.Next == player ? "A / × を押して参加" : "1P の参加を待っています") :
-                    seat.Action < 0 ? "B / ○ を押してください" : seat.Heckle<0 ? "Y / △ を押してください" : "X / □ を押してください";
+                    seat.Vacant ? (pair.Next == player ? "× を押して参加" : "1P の参加を待っています") :
+                    seat.Circle < 0 ? "○ を押してください" : seat.Triangle < 0 ? "△ を押してください" :
+                    seat.Square < 0 ? "□ を押してください" : seat.Pad.Prompt;
                 hint.text = tie ? "同時に参加がありました。\n1台ずつ × を押し直してください。" :
                     seat.Ready ? (seat.Keyboard ? "キーボード" : "PAD " + seat.Id) + "  /  相手の準備を待っています" :
+                    seat.Square >= 0 ? "初回のパッド設定   スティックは中央のまま\n表示されたキーだけを押して離してください" :
                     "接続中のパッド  " + input.Devices + " 台\nEnter で空いている席をキーボードに割り当て";
-                keys.text = "Backspace   参加をリセット      Tab   画面を交換";
+                keys.text = "Backspace  参加リセット     F3  パッド再設定     Tab  画面交換";
                 return;
             }
 
             bool kb = seat.Keyboard;
-            string heckleKey = kb ? (player == 0 ? "E" : "Space") : "Y／△";
-            string cheerKey = kb ? (player == 0 ? "Q" : "R") : "A／×";
+            string heckleKey = kb ? (player == 0 ? "E" : "Space") : "□";
+            string cheerKey = kb ? (player == 0 ? "Q" : "R") : "○";
             string move = kb ? (player == 0 ? "WASD" : "矢印") : "左スティック";
             if (!support)
             {
@@ -304,23 +309,24 @@ namespace MasterRelay
             {
                 if(breath)
                     message.text=game.GoingInfield ? "コース内側へ移動中" :
-                        game.InMinigame ? "深呼吸    中央で " + heckleKey + "    体力 " + game.readyAbove + " 超で復帰" : "呼吸が整った！";
+                        game.InMinigame ? "深呼吸    中央で " + (kb ? heckleKey : "△") + "    体力 " + game.readyAbove + " 超で復帰" : "呼吸が整った！";
                 else keys.text = "スタートを待っています";
                 return;
             }
             bool fever = game.Race.Section == M_Rules.Section.Fever;
             bool home = game.Race.Section == M_Rules.Section.Cheer;
-            heckle.Draw(voice, heckleKey, fever);
-            cheer.Draw(voice, cheerKey, fever || home);
+            heckle.Draw(voice, heckleKey, fever, !kb);
+            cheer.Draw(voice, cheerKey, fever || home, !kb);
             string target = game.TargetIndex == 0 ? "味方" : game.Race.Players[game.TargetIndex].name;
-            string center = kb ? (player == 0 ? "C" : "/") : "X / □";
+            string center = kb ? (player == 0 ? "C" : "/") : "△";
             string info = !game.Shooter.Ready ? "Tools > Master > 4 で TextGP を設定" :
                 !mic.IsReceiving ? "マイク未接続   M で再試行" :
                 voice.Hint.Length > 0 ? voice.Hint :
                 game.Feedback.Length > 0 ? game.Feedback :
                 voice.State == M_VoiceWordShooter.Phase.Listening ? "発声中   離すと発射" :
                 voice.State == M_VoiceWordShooter.Phase.Empty ?
-                    (home ? "野次は長押しで装填   応援は自動" : "長押しで装填") :
+                    (kb ? (home ? "野次は長押しで装填   応援は自動" : "長押しで装填") : "L2 / R2 長押しで装填") :
+                !kb ? (fever ? "FEVER    " : "") + "L2 / R2 長押しで発声   左スティック・十字 照準   △ 切替" :
                 (fever ? "FEVER   " : "") + move + "  照準    " + center + "  切替";
             message.text = $"{player + 1}P    {game.Race.Lap}/{game.Race.Laps} 周    " +
                 (game.LockedRunner ? "追尾  " : "照準  ") + target + "      " + info;

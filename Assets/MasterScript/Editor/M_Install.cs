@@ -165,6 +165,8 @@ public static class M_Install
     static void Resume()
     {
         if (SessionState.GetBool(Pending,false)) EditorApplication.delayCall += AfterCompile;
+        else if (File.Exists(Scenes[1]) && File.Exists(Root+"M_PadLayout.cs"))
+            EditorApplication.delayCall += PreparePadAxes;
     }
     static void AfterCompile()
     {
@@ -197,7 +199,11 @@ public static class M_Install
     static void ValidateScenes()
     {
         Require(Scenes.All(File.Exists),"先に 1 - Install and Open Title を実行してください。");
-        Require(Axes(false)==0,"入力軸が足りません。メニュー 1 を再実行してください。");
+        Require(Axes(false)==0,"入力軸が足りません。Tools > Master > 5 を実行してください。");
+        var sprites = Resources.Load<M_RelaySprites>("M_RelaySprites");
+        Require(sprites && sprites.first && sprites.second && (sprites.third || sprites.thirdPng) &&
+            (sprites.fourth || sprites.fourthPng) && sprites.reticle,
+            "順位画像とレティクルの参照を確認してください。3rd.png と 4th.png は Assets/Hiroki にあります。");
         for (int i=0; i<Scenes.Length; i++)
         {
             var scene = SceneManager.GetSceneByPath(Scenes[i]);
@@ -270,6 +276,24 @@ public static class M_Install
     static SerializedProperty Property(SerializedObject so,string key) =>
         so.FindProperty(key) ?? throw new InvalidOperationException("項目が見つかりません。 " + key);
 
+    // 既存の軸は変更せず、初回だけ PS のトリガーと十字用に不足分を追記。
+    [MenuItem(Menu+"5 - Prepare PS Controls")]
+    static void PreparePadAxes()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling) return;
+        try
+        {
+            int missing = Axes(false);
+            if (missing == 0) return;
+            Axes(true);
+            Debug.Log("[Master] PS 用の入力軸を " + missing + " 件追加しました。");
+        }
+        catch (Exception ex)
+        {
+            Debug.LogError("[Master] パッド入力の準備に失敗。Tools > Master > 5 を確認してください。 " + ex.Message);
+        }
+    }
+
     internal static int Axes(bool apply)
     {
         var asset = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/InputManager.asset").FirstOrDefault();
@@ -277,10 +301,10 @@ public static class M_Install
         var settings = new SerializedObject(asset);
         var axes = Property(settings, "m_Axes");
         int count = 0;
-        for (int port = 1; port <= 4; port++)
-        for (int axis = 0; axis < 2; axis++)
+        for (int port = 1; port <= MasterRelay.M_RelayInput.MaxPorts; port++)
+        for (int axis = 0; axis < MasterRelay.M_RelayInput.AxisCount; axis++)
         {
-            string name = "MasterRelay_P" + port + (axis == 0 ? "_X" : "_Y");
+            string name = MasterRelay.M_RelayInput.Axis(port, axis);
             int found = 0;
             for (int j = 0; j < axes.arraySize; ++j)
             {
@@ -301,7 +325,7 @@ public static class M_Install
                 "positiveButton", "altNegativeButton", "altPositiveButton" })
                 next.FindPropertyRelative(key).stringValue = "";
             next.FindPropertyRelative("gravity").floatValue = 0;
-            next.FindPropertyRelative("dead").floatValue = .18f;
+            next.FindPropertyRelative("dead").floatValue = axis < 2 ? .18f : 0f;
             next.FindPropertyRelative("sensitivity").floatValue = 1;
             next.FindPropertyRelative("snap").boolValue = false;
             next.FindPropertyRelative("invert").boolValue = false;

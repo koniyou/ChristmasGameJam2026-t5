@@ -6,28 +6,28 @@ namespace MasterRelay
         public sealed class Seat
         {
             public int Id { get; private set; } = -1;
-            public int Join { get; private set; } = -1;
-            public int Action { get; private set; } = -1;
-            public int Heckle { get; private set; } = -1;
-            public int Target { get; private set; } = -1;
+            public int Cross { get; private set; } = -1;
+            public int Circle { get; private set; } = -1;
+            public int Triangle { get; private set; } = -1;
+            public int Square { get; private set; } = -1;
+            internal readonly M_PadLayout Pad = new M_PadLayout();
             public bool Vacant => Id < 0;
             public bool Keyboard => Id == 0;
-            public bool Ready => Keyboard || Target >= 0;
-
-            internal void Clear() { Id = Join = Action = Heckle = Target = -1; }
-            internal void UseKeyboard() { Clear(); Id = 0; }
-            internal void Bind(int id, int key, bool standard)
+            public bool Ready => Keyboard || (Square >= 0 && Pad.Ready);
+            internal bool IsFace(int b) => b == Cross || b == Circle || b == Triangle || b == Square;
+            internal void Clear()
             {
-                Id = id;
-                Join = key;
-                if (standard) { Action = 1; Heckle = 3; Target = 2; }
+                Id = Cross = Circle = Triangle = Square = -1;
+                Pad.Reset();
             }
-            internal void MapButton(int button)
+            internal void UseKeyboard() { Clear(); Id = 0; }
+            internal void Bind(int id, int key) { Id = id; Cross = key; }
+            internal void MapButton(int b)
             {
-                if (button < 0 || button == Join || button == Action || button == Heckle) return;
-                if (Action < 0) Action = button;
-                else if (Heckle < 0) Heckle = button;
-                else if (Target < 0) Target = button;
+                if (b < 0 || IsFace(b)) return;
+                if (Circle < 0) Circle = b;
+                else if (Triangle < 0) Triangle = b;
+                else if (Square < 0) Square = b;
             }
         }
 
@@ -37,7 +37,6 @@ namespace MasterRelay
         public bool Ready => slots[0].Ready && slots[1].Ready;
         public bool Simultaneous { get; private set; }
         private int proposed, button;
-        private bool standardLayout;
         public void Reset() { slots[0].Clear(); slots[1].Clear(); Begin(); }
         public void Drop(int slot) { slots[slot].Clear(); }
         public void FillKeyboard()
@@ -46,7 +45,7 @@ namespace MasterRelay
         }
 
         public void Begin() { proposed = -1; Simultaneous = false; }
-        public void Press(int deviceId, int key, bool standard)
+        public void Press(int deviceId, int key)
         {
             if (deviceId <= 0 || key < 0) return;
             foreach (Seat s in slots)
@@ -55,16 +54,15 @@ namespace MasterRelay
                 s.MapButton(key);
                 return;
             }
-            if (Next < 0 || (standard && key != 0)) return;
+            if (Next < 0) return;
             if (proposed >= 0 && proposed != deviceId) { Simultaneous = true; return; }
             proposed = deviceId;
             button = key;
-            standardLayout = standard;
         }
         public void Finish()
         {
             if (!Simultaneous && proposed > 0 && Next >= 0)
-                slots[Next].Bind(proposed, button, standardLayout);
+                slots[Next].Bind(proposed, button);
             proposed = -1;
         }
 
