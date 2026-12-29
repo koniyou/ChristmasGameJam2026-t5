@@ -2058,6 +2058,10 @@ PrefabInstance:
       propertyPath: m_Materials.Array.data[0]
       value: 
       objectReference: {fileID: 2100000, guid: d72966f409e444bacb7f7d7dc00d9948, type: 2}
+    - target: {fileID: 4185905596493864817, guid: 6e8191427ba8745db8368727ac9f8ad6, type: 3}
+      propertyPath: m_Materials.Array.data[0]
+      value: 
+      objectReference: {fileID: 2100000, guid: d72966f409e444bacb7f7d7dc00d9948, type: 2}
     - target: {fileID: 5866666021909216657, guid: 6e8191427ba8745db8368727ac9f8ad6, type: 3}
       propertyPath: m_Controller
       value: 
@@ -2474,6 +2478,10 @@ PrefabInstance:
       value: RunnerGP_v02@Fast Run (1)
       objectReference: {fileID: 0}
     - target: {fileID: 4114960448045403997, guid: 6e8191427ba8745db8368727ac9f8ad6, type: 3}
+      propertyPath: m_Materials.Array.data[0]
+      value: 
+      objectReference: {fileID: 2100000, guid: 626a59d0a560440eb83c66565a79b28f, type: 2}
+    - target: {fileID: 4185905596493864817, guid: 6e8191427ba8745db8368727ac9f8ad6, type: 3}
       propertyPath: m_Materials.Array.data[0]
       value: 
       objectReference: {fileID: 2100000, guid: 626a59d0a560440eb83c66565a79b28f, type: 2}
@@ -3055,6 +3063,14 @@ PrefabInstance:
       propertyPath: m_Name
       value: RunnerGP_v02@Fast Run
       objectReference: {fileID: 0}
+    - target: {fileID: 4114960448045403997, guid: 6e8191427ba8745db8368727ac9f8ad6, type: 3}
+      propertyPath: m_Materials.Array.data[0]
+      value: 
+      objectReference: {fileID: 2100000, guid: f40335faa303843b4827ae124d194a62, type: 2}
+    - target: {fileID: 4185905596493864817, guid: 6e8191427ba8745db8368727ac9f8ad6, type: 3}
+      propertyPath: m_Materials.Array.data[0]
+      value: 
+      objectReference: {fileID: 2100000, guid: f40335faa303843b4827ae124d194a62, type: 2}
     - target: {fileID: 5866666021909216657, guid: 6e8191427ba8745db8368727ac9f8ad6, type: 3}
       propertyPath: m_Controller
       value: 
@@ -3825,8 +3841,7 @@ MonoBehaviour:
   exchangeLane: 1
   exchangeZone: 18
   tolerance: 0.55
-  firstSprite: {fileID: 21300000, guid: bec8f982d420442adad87f6e6580567c, type: 3}
-  secondSprite: {fileID: 21300000, guid: c6527fec430b344e78acd0e8773a5743, type: 3}
+  rankSpinSeconds: 0.42
   feverStart: 0.4
   feverEnd: 0.6
   cheerStart: 0.89
@@ -3867,7 +3882,9 @@ MonoBehaviour:
   aimSpeed: 64
   targetHeight: 0.35
   invertAimY: 0
-  followDelay: 1.2
+  aimDeadZone: 0.12
+  aimAssistDelay: 0.07
+  aimAssistSpeed: 240
   forceSplitScreen: 0
   allowTestSkip: 1
   onCheckpoint:
@@ -3909,6 +3926,13 @@ MonoBehaviour:
   maxBoost: 0.25
   seconds: 2.5
   enemyEnabled: 1
+  callerModel: {fileID: 0}
+  callerHeight: 1.75
+  callerPositions:
+  - {x: 12, y: 0, z: -55}
+  - {x: -26, y: 0, z: 0}
+  - {x: 12, y: 0, z: 55}
+  callPreparation: 0.3
   enemyInterval: 5.5
   warningSeconds: 1.2
   enemyRadius: 0.78
@@ -3930,11 +3954,27 @@ MonoBehaviour:
   breathingClip: {fileID: -203655887218126122, guid: 2c38c2bf01e8741f68bf967bab75b617, type: 3}
   showMegaphone: 1
   showBody: 1
-  propAngles: {x: 0, y: -24, z: 0}
-  propAnchor: {x: 0.8, y: 0.34}
-  propWidth: 0.23
+  mouthOffset: {x: 0, y: -0.147, z: 0.35}
+  megaphoneAngles: {x: 17, y: 0, z: 0}
+  megaphoneLength: 0.16
+  lampColor: {r: 1, g: 0.075, b: 0.028, a: 1}
+  lampIntensity: 2.2
+  lampRange: 0.18
+  lensEmission: 3.5
+  matchRunnerHeight: 1
   modelHeight: 1.75
+  restPoint: {x: 6, y: 0, z: 0}
+  walkSeconds: 2
+  frameSeconds: 0.62
+  returnSeconds: 0.82
+  stepsPerSecond: 2.5
   bodyYaw: 90
+  turnToCamera: -25
+  screenX: 0.3
+  breathCameraDistance: 0
+  screenHeight: 0.68
+  breathFov: 40
+  lookUp: 4
   eyeOffset: {x: 0, y: 0.04, z: 0.16}
 --- !u!1 &1851901067
 GameObject:
@@ -4330,8 +4370,6 @@ MonoBehaviour:
   - "\u8CA0\u3051\u308B\u306A\uFF01"
   reloadSeconds: 1
   fever: 0
-  fireMode: 0
-  fireHoldSeconds: 0.3
   minimumDb: -40
   fullPowerDb: -10
   keyboardTest: 0
@@ -4960,7 +4998,11 @@ PrefabInstance:
     - target: {fileID: 4114960448045403997, guid: 6e8191427ba8745db8368727ac9f8ad6, type: 3}
       propertyPath: m_Materials.Array.data[0]
       value: 
-      objectReference: {fileID: 2100000, guid: 626a59d0a560440eb83c66565a79b28f, type: 2}
+      objectReference: {fileID: 2100000, guid: 09abd5430debc4f4588952c029c7ddf8, type: 2}
+    - target: {fileID: 4185905596493864817, guid: 6e8191427ba8745db8368727ac9f8ad6, type: 3}
+      propertyPath: m_Materials.Array.data[0]
+      value: 
+      objectReference: {fileID: 2100000, guid: 09abd5430debc4f4588952c029c7ddf8, type: 2}
     - target: {fileID: 5866666021909216657, guid: 6e8191427ba8745db8368727ac9f8ad6, type: 3}
       propertyPath: m_Controller
       value: 
