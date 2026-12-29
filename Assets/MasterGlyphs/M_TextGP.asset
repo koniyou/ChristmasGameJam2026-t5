@@ -34,6 +34,10 @@ MonoBehaviour:
   - {fileID: 4891884768730494341, guid: 4ee7186b560754b99807d289ade3636f, type: 3}
   - {fileID: 4076623181740310898, guid: b93c69f53eb0245af85e61adb631526a, type: 3}
   - {fileID: 1956962686969388422, guid: 129291476fb8c453a87dca4bc7bc50c1, type: 3}
+  - {fileID: 2423129214552813947, guid: 24fed1a764e8418f87b29a492b59baee, type: 3}
+  - {fileID: 2423129214552813947, guid: 236fefe3979648d0b70ff174d3293a97, type: 3}
+  - {fileID: 2423129214552813947, guid: a2efad2167234011a975bef1e06ccfa9, type: 3}
+  - {fileID: 2423129214552813947, guid: e88ed547da2749b0ac535106a3b57565, type: 3}
   heckle: {fileID: 2100000, guid: d46aeaaf1402e4f9585bd8f54e546a93, type: 2}
   cheer: {fileID: 2100000, guid: 2daef7df2891049ec9ff9edffcb0b976, type: 2}
   enemy: {fileID: 2100000, guid: 1e9dda2ba44074e119760118055fb9f4, type: 2}

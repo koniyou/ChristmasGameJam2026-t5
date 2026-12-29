@@ -116,8 +116,14 @@ internal sealed class M_MenuHud
     private void Title()
     {
         normal=Node(root,"Main",0,0,1600,900);
-        logo=Node(normal,"Title Logo",374,259,700,232,4);
-        if(flow.titleLogo) Picture(logo,flow.titleLogo);
+        logo=Node(normal,"Title Logo",352,240,772,322);
+        if(flow.titleLogo)
+        {
+            var art=Picture(logo,flow.titleLogo);
+            var rim=art.gameObject.AddComponent<Outline>();
+            rim.effectColor=new Color(1,1,1,.94f);
+            rim.effectDistance=new Vector2(3,-3);
+        }
         else
         {
             Plate(Node(logo,"Shadow",0,-10,678,196),Ink,94,Ink,0);
@@ -127,15 +133,15 @@ internal sealed class M_MenuHud
             for(int i=0;i<3;i++)
                 Plate(Node(logo,"Dash",215+i*29,89,17,48,-24),i==2?Gold:C(0xff564d),5,Ink,1);
         }
-        menu[0]=Action(normal,0,"ゲームスタート",flow.startButton,372,64,461,77);
-        menu[1]=Action(normal,1,"セッティング",flow.settingsButton,372,-37,461,77);
+        menu[0]=Action(normal,0,"ゲームスタート",flow.startButton,431,1,613,86);
+        menu[1]=Action(normal,1,"セッティング",flow.settingsButton,536,-109,364,65);
         for(int i=0;i<2;i++)
         {
             var r=calls[i]=Node(normal,"Voice",0,0,620,111,i==0?-10:9);
             fades[i]=r.gameObject.AddComponent<CanvasGroup>();
             fades[i].blocksRaycasts=false;
-            Label(r,i==0?"ガンバレー！！":"やる気ないなら帰れー！",0,0,565,110,i==0?63:45,Ink,3.7f,Color.white);
-            for(int k=-1;k<=1;k++)Plate(Node(r,"Speed",i==0?254:308,k*14,54-19*Mathf.Abs(k),6,5*k),Ink,3,Ink,0);
+            Label(r,i==0?"がんばれー！":"給料泥棒！",0,0,510,104,i==0?61:62,Ink,3.7f,Color.white);
+            for(int k=-1;k<=1;k++)Plate(Node(r,"Speed",i==0?215:193,k*14,54-19*Mathf.Abs(k),6,5*k),Ink,3,Ink,0);
         }
         settings=Node(root,"Options",0,0,1600,900);
         Plate(Node(settings,"Shade",0,0,4800,4800),new Color(0,.06f,.16f,.63f),0,Ink,0);
@@ -182,13 +188,13 @@ internal sealed class M_MenuHud
             for(int i=0;i<active.Length;i++) active[i].Focus(i==flow.Selection);
             lastOptions=opt;lastFocus=flow.Selection;
         }
-        logo.anchoredPosition=new Vector2(374,259+Mathf.Sin(2.4f*t)*4);
+        logo.anchoredPosition=new Vector2(352,240+Mathf.Sin(2.4f*t)*4);
         for(int i=0;i<2;i++)
         {
             float u=Mathf.Repeat(t*.29f+.52f*i+.31f,1f);
             float a=1-Mathf.Pow(1-u,3);
-            calls[i].anchoredPosition=new Vector2(Mathf.Lerp(516,i==0?-52:100,a),
-                Mathf.Lerp(-304,i==0?-158:-334,a)+Mathf.Sin(u*Mathf.PI)*27);
+            calls[i].anchoredPosition=new Vector2(Mathf.Lerp(511,i==0?-66:81,a),
+                Mathf.Lerp(-292,i==0?-210:-349,a)+Mathf.Sin(u*Mathf.PI)*27);
             float k=Mathf.Lerp(.13f,1f,Mathf.Clamp01(u*3.7f));
             calls[i].localScale=Vector3.one*k;
             fades[i].alpha=Mathf.Min(Mathf.Clamp01(u*9f),Mathf.Clamp01((1-u)*6));

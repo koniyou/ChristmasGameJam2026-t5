@@ -8,6 +8,7 @@ internal sealed class M_Festival : System.IDisposable
 {
     private readonly M_SceneChanger scene;
     private readonly M_MenuScenery sceneArt;
+    private readonly M_TitleTrack track;
     private readonly List<M_CeremonyActor> actors=new List<M_CeremonyActor>();
     private readonly Camera camera;
     private Transform horn;
@@ -15,6 +16,9 @@ internal sealed class M_Festival : System.IDisposable
     private Quaternion facing;
     private Vector3 hornCenter;
     private const float Tilt=6;
+    // カメラ前方の16:9基準面。CanvasScaler の Expand と同じ倍率でメガホンを配置。
+    private const float HornDepth=1.4f;
+    private static float Unit => 2f*HornDepth*Mathf.Tan(M_TitleTrack.Fov*.5f*Mathf.Deg2Rad)/9;
     public M_Festival(M_SceneChanger owner,Camera main)
     {
         scene=owner;
@@ -36,12 +40,21 @@ internal sealed class M_Festival : System.IDisposable
             light.color=new Color(1,.958f,.872f);
             light.intensity=1.06f; light.shadows=LightShadows.None;
         }
-        if(scene.artShader) sceneArt=new M_MenuScenery(camera,scene.artShader,scene.IsTitle);
-        else Debug.LogError("[Master] M_Festival.shader を指定してください。");
-        bool title=scene.IsTitle;
-        Campus(title);
-        sceneArt?.Shadows(title);
-        if(title) Opening(); else Awards();
+        if(scene.IsTitle)
+        {
+            if(!scene.trackMesh || !scene.artShader || !scene.runner || !scene.run)
+            {
+                Debug.LogError("[Master] M_Title の校庭・走者が未設定です。更新版シーンを確認してください。");
+                return;
+            }
+            track=new M_TitleTrack(scene,camera);
+            Opening();
+            return;
+        }
+        sceneArt=new M_MenuScenery(camera,scene.artShader);
+        Campus();
+        sceneArt.Shadows();
+        Awards();
     }
     // カメラを少し見下ろしにしても画面上の配置を一定にする。
     private static Vector3 At(float x,float y,float depth)
@@ -74,14 +87,14 @@ internal sealed class M_Festival : System.IDisposable
         root.position+=position-new Vector3(bounds.center.x,bounds.min.y,bounds.center.z);
         return root;
     }
-    private void Campus(bool title)
+    private void Campus()
     {
-        float horizon=title?.70f:-1.26f;
-        if(scene.school) Prop(scene.school,At(title?-4.36f:2.65f,horizon,17),title?173f:184f,title?7.05f:9.4f);
+        const float horizon=-1.26f;
+        if(scene.school) Prop(scene.school,At(2.65f,horizon,17),184f,9.4f);
         if(!scene.tree) return;
-        var xs=title ? new[]{-7.5f,-6.93f,-1.34f,-.61f}:new[]{-7.68f,-6.5f,-4.93f,-3.55f,-1.78f,4.9f,6.7f,7.8f};
+        var xs=new[]{-7.68f,-6.5f,-4.93f,-3.55f,-1.78f,4.9f,6.7f,7.8f};
         for(int i=0;i<xs.Length;i++)
-            Prop(scene.tree,At(xs[i],horizon,12-i*.15f),i*71f,(title?.91f:.8f)+(i%3)*.12f);
+            Prop(scene.tree,At(xs[i],horizon,12-i*.15f),i*71f,.8f+(i%3)*.12f);
     }
     private void Person(int team,AnimationClip motion,float x,float feet,float z,float yaw,float height,float phase,string name)
     {
@@ -90,8 +103,6 @@ internal sealed class M_Festival : System.IDisposable
     }
     private void Opening()
     {
-        Person(1,scene.run,-1.67f,-.84f,1,134,2.34f,.19f,"Title / Blue");
-        Person(0,scene.run,-4.72f,-3.71f,-1,-119,3.04f,0,"Title / Red");
         if(!scene.megaphone) return;
         horn=Object.Instantiate(scene.megaphone).transform;
         var parts=horn.GetComponentsInChildren<MeshFilter>(true);
@@ -112,7 +123,7 @@ internal sealed class M_Festival : System.IDisposable
             Quaternion.Inverse(Quaternion.LookRotation(axis,Vector3.ProjectOnPlane(above,axis)))*horn.rotation;
         hornReady=true;
         hornCenter=horn.InverseTransformPoint(center);
-        horn.localScale*=1.16f/Mathf.Max(.001f,axis.magnitude);
+        horn.localScale*=Unit*1.16f/Mathf.Max(.001f,axis.magnitude);
         Tint(shell.GetComponent<Renderer>(),new Color(1,.69f,.045f));
         Tint(light.GetComponent<Renderer>(),new Color(1,.08f,.02f));
         Step(0);
@@ -185,16 +196,20 @@ internal sealed class M_Festival : System.IDisposable
     }
     public void Step(float t)
     {
+        track?.Step(t);
         foreach(var actor in actors) actor.Step(t);
         if(!horn || !hornReady) return;
         float pulse=Mathf.Repeat(t*.29f+.31f,.52f);
         float bounce=.14f*Mathf.Max(0,1-pulse*12);
-        horn.rotation=Quaternion.Euler(0,0,-bounce*37)*facing;
-        horn.position=At(6.66f+bounce,-3.16f,-1)-horn.TransformVector(hornCenter);
+        var view=camera.transform;
+        horn.rotation=view.rotation*Quaternion.Euler(0,0,-bounce*37)*facing;
+        horn.position=view.TransformPoint(new Vector3((6.38f+bounce)*Unit,-3.03f*Unit,HornDepth))
+            -horn.TransformVector(hornCenter);
     }
     public void Dispose()
     {
         foreach(var actor in actors) actor.Dispose();
+        track?.Dispose();
         sceneArt?.Dispose();
     }
 }

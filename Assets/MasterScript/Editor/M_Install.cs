@@ -200,6 +200,8 @@ public static class M_Install
     {
         Require(Scenes.All(File.Exists),"先に 1 - Install and Open Title を実行してください。");
         Require(Axes(false)==0,"入力軸が足りません。Tools > Master > 5 を実行してください。");
+        var sound = Resources.Load<M_SoundBank>("M_SoundBank");
+        Require(sound && sound.Complete,"M_SoundBank の音源参照を確認してください。");
         var sprites = Resources.Load<M_RelaySprites>("M_RelaySprites");
         Require(sprites && sprites.first && sprites.second && (sprites.third || sprites.thirdPng) &&
             (sprites.fourth || sprites.fourthPng) && sprites.reticle,
@@ -221,7 +223,14 @@ public static class M_Install
                     var stage=(M_SceneChanger)transition;
                     Require(stage.school && stage.tree && stage.runner && stage.artShader && !ShaderUtil.ShaderHasError(stage.artShader),
                         Scenes[i]+" の校舎・木・走者・背景シェーダーを確認してください。");
-                    if(i==0) Require(stage.run && stage.megaphone,"タイトルの走りモーションとメガホンを確認してください。");
+                    if(i==0)
+                    {
+                        Require(stage.titleLogo && stage.startButton && stage.run && stage.megaphone,
+                            "タイトルの画像、走りモーション、メガホンを確認してください。");
+                        Require(stage.trackMesh && stage.lawn && stage.foliage && stage.gym &&
+                            stage.trackMaterials!=null && stage.trackMaterials.Length==stage.trackMesh.subMeshCount &&
+                            stage.trackMaterials.All(m=>m),"タイトルの校庭とマテリアルを確認してください。");
+                    }
                     else Require(stage.win && stage.clap && stage.podium && stage.confetti &&
                         stage.confetti.GetComponentInChildren<ParticleSystem>(true),
                         "リザルトの表彰台・モーション・紙吹雪を確認してください。");

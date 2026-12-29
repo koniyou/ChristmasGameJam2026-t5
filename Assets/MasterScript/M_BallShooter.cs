@@ -111,6 +111,7 @@ public sealed class M_BallShooter : MonoBehaviour
             power=power, cheer=cheer, enemy=enemy, target=target, teamOnly=!enemy && relay.Receiving, born=Time.frameCount };
         Pose(s,start);
         balls.Add(s);
+        if(!enemy || target==0) relay.Sound?.Throw(enemy);
         return true;
     }
     private void Pose(Shot s,Vector3 position)
@@ -212,11 +213,16 @@ public sealed class M_BallShooter : MonoBehaviour
             if(hit)
             {
                 hit.SetEffect(M_Rules.Factor(s.cheer,s.power,maxBoost,maxSlow),seconds);
-                if(!s.enemy || s.target==0) relay.Hit(hit,s.cheer,s.enemy);
+                if(!s.enemy || s.target==0)
+                {
+                    relay.Sound?.Hit();
+                    relay.Hit(hit,s.cheer,s.enemy);
+                }
             }
             if(s.enemy && s.target==0)
             {
                 incoming=0;
+                if(!hit) relay.Sound?.Dodge();
                 notice=hit?"野次が命中！  減速中":"回避成功！";
                 noticeUntil=Time.time+1.25f;
             }

@@ -1,20 +1,36 @@
-クリスマスジャム26　マスター更新版 v8
-対象　ChristmasGameJam2026-t5 ／ Unity 2022.3.62f3 ／ MasterRelay v7 適用済みのプロジェクト
+クリスマスジャム26　マスター更新版 v9
+対象　ChristmasGameJam2026-t5 ／ Unity 2022.3.62f3 ／ MasterRelay v8 適用済み
 
 ■ 導入
-再生を止めて作業を保存し、M_Title または M_Result が開いている場合は先に M_Game を開きます。
-MasterRelay_v8.unitypackage を全項目 Import。Assets/MasterScenes の M_Title と M_Result を更新します。
-M_Game、チームの元シーン、FBX、紙吹雪のプレハブ、音声ファイルは置き換えません。
-コンパイル後に Tools → Master → 2 で参照を確認し、M_Title を開いて再生してください。
-ステージと仮UIは再生開始時に生成します。編集モードでの見た目と異なります。
+パッケージ経由で更新する場合は再生を止めて未保存の作業を保存し、M_Result を開いてから
+MasterRelay_v9.unitypackage を全項目 Import。M_Title・M_Game・マスターのスクリプトと文字データを更新します。
+チームの元シーン、元スクリプト、FBX、PNG、MP3、ProjectSettings は変更しません。
+既にプロジェクトに反映済みなら Import は不要です。
+Tools → Master → 2 - Check Scenes で参照を確認し、Assets/MasterScenes/M_Title を開いて再生してください。
+校庭の走者と画面UIは再生開始時に生成されます。編集モードでの見た目と異なります。
 M_Title → M_Game → M_Result → M_Title の順でループします。Mac版は Tools → Master → 3。
 通常の Build Settings からビルドする場合のみ、この3シーンを上記の順に登録します。
 
 ■ タイトル
-校舎とトラック、走る2人、右下のメガホンから飛ぶ掛け声を表示します。
+メインと同じ Oval400 に4人の走者を配置し、カメラが内側から追いかけます。
+校舎・体育館・木・運動会の旗を配置。SceneChanger の Title Speed で速さを調整できます。
+タイトルロゴは Assets/Taniguchi/image/rogotype.png、スタートボタンは同じ場所の UI_start.png です。
 上下入力で選択。Enter でキーボード参加、パッドボタンまたはクリックで参加画面へ。
 「セッティング」では2画面と左右分割の切り替え、1P・2Pの表示交換ができます。Esc で設定を閉じます。
 F2 でも表示を切り替えられます。再生中の設定はシーンを移動しても引き継ぎます。
+
+■ BGMと効果音
+Project で Assets/MasterScript/Resources/M_SoundBank.asset を選びます。
+Press Key は決定とタイトル復帰、Select UI は項目移動。専用の AudioClip を入れるまでは無音です。
+TitleBGM・ResultBGM と、3シーン共通の観客の声はループします。
+自チームの1・2周目は MainStage1、3・4周目は MainStage2、5・6周目は MainBGM3。
+GOで開始。周回が変わるときは異なる曲だけを Crossfade Seconds の秒数で切り替えます。
+Music Volume、Crowd Volume、Ground Volume、Effects Volume は0から1で指定します。
+参加設定で成功した入力ごとに ButtonClick、2人の準備が揃うと OK。
+カウントダウンで YoiDon、GOで StartGun。走行中は ground がループします。
+手動の照準切替と野次・応援の切替は modechange。自分の発射と自チームへのCOM弾に yaji_Throw、
+命中時に Hit、COMの野次を回避したときは yokeru。COM同士のやり取りは無音です。
+自チームがゴールすると1st〜4thを順位に応じて1回だけ再生。Tによる確認用スキップでは鳴りません。
 
 ■ リザルト
 自チームがゴールした時点で、ゴール済みの組はタイム順、残りは走行距離順に並べます。
@@ -105,18 +121,18 @@ COMの野次は上記の上位2組に限ります。
 ■ 起動と共有
 M_Game で再生し、Enter でキーボード参加。タイトルを開くには Tools → Master → 1、参照確認は 2、Mac ビルドは 3。
 チーム共有には Assets/MasterScript、Assets/MasterScenes、Assets/MasterGlyphs と各 .meta、
-ProjectSettings/InputManager.asset の専用入力軸を含める。元の Assets/Nobe/TextGP/TextGP.fbx も必要。
+ProjectSettings/InputManager.asset の専用入力軸を含める。Assets/SE と Assets/Taniguchi/image、Assets/Nobe/TextGP の両FBX（TextGP と Kyuryodorobou）および各 .meta も必要。
 
 ■ 単語の設定
 Voice → M_VoiceWordShooter → Words は野次、Cheers は応援。どちらも配列の要素1つが1発分。
-例　野次は「コケろ！」「負けろ！」「もたもた！」、応援は「がんばれー！」「もう少し！」「負けるな！」。
-対応する21文字　！ コ ケ ろ ん れ ー も し く 負 る ○ ね が ば う 少 た け な
+初期登録は野次8種と応援6種。COMの野次も Words と同じリストを使います。
+対応する25文字　！ コ ケ ろ ん れ ー も し く 負 る ○ ね が ば う 少 た け な 給 料 泥 棒
 半角 ! は全角に、〇 と ◯ は ○ に統一。空白は詰める。未対応の字を含む要素は警告し、単語ごと装填対象から除外。
 入力中の最大音量を20msごとの実効値から取得。Minimum Db から Full Power Db の間を威力1〜100に換算。
 パッドは L2 か R2、キーボードは各発声キーを長押しして発声 → 離した瞬間に1発。ランプが点灯している間の最大音量が威力。小さすぎる音は装填を維持して再入力。
 音声認識による発音の正誤判定は行わない。マイク1台を役割と一緒に交代する。
 全区間で野次・応援を選べます。収音と装填の途中では種類を固定します。同時に選択した場合は野次優先。
-通常はどちらを撃っても共通の装填が空になります。L2 か R2（キーボードでは各発声キー）を2秒長押しして再装填。
+通常はどちらを撃っても共通の装填が空になります。L2 か R2（キーボードでは各発声キー）を Reload Seconds の設定時間だけ長押しして再装填。
 そのまま発声はできません。一度離してから押し直してください。
 進む単語は撃った側だけです。向正面のフィーバー（40〜60%）は両方、ゴール前（89%以降）は応援が自動装填。
 区間は Master Race → M_RaceManager で調整できます。
@@ -148,7 +164,6 @@ COMの野次が予告されたら1レーンずれるか、上下の入力でタ�
 M_BallShooter で野次の頻度、猶予、判定半径、最大減速30%、最大加速25%、効果2.5秒を調整可能。
 交代後は元の走者が深呼吸。中央で押すと判定に応じて25、20、15、0を回復し、90を超えると発声可能。
 通常時に体力が0になると深呼吸に移ります。受け渡しに向かう間と助走中は体力0になると発声のみ止まり、バトンは受け取れます。交代時に走者200と野次役100の体力を割合で引き継ぐ。
-今回はサウンドの割り当てを変更していません。発射・命中・交代などのイベントはそのまま利用可能。
 
 ■ 動作確認
 M_Game 再生 → Enter 。最初は2Pの矢印で走者を選ぶ。矢印を離すと吸着。Space か R を長押しして発声してから離す。

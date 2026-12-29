@@ -49,14 +49,18 @@ public static class M_TextGPSetup
             if(!File.Exists(Game)) throw new Exception("導入済みの M_Game を開けません。先に初版のマスターを導入してください。");
             var source=AssetDatabase.LoadAssetAtPath<GameObject>(Src);
             if(!source) throw new Exception("FBX が見つかりません。 "+Src);
-            var filters=source.GetComponentsInChildren<MeshFilter>(true);
+            const string addition="Assets/Nobe/TextGP/Kyuryodorobou.fbx";
+            var extra=AssetDatabase.LoadAssetAtPath<GameObject>(addition);
+            if(!extra) throw new Exception("FBX が見つかりません。 "+addition);
+            var filters=source.GetComponentsInChildren<MeshFilter>(true)
+                .Concat(extra.GetComponentsInChildren<MeshFilter>(true)).ToArray();
             var meshes=M_TextGP.Nodes.Select(n=>{
                 var f=filters.FirstOrDefault(x=>x.sharedMesh && x.name==n) ??
                     filters.FirstOrDefault(x=>x.sharedMesh && x.sharedMesh.name==n);
                 if(!f || f.sharedMesh.vertexCount==0) throw new Exception("モデルを確認してください。 "+n);
                 return f.sharedMesh;
             }).ToArray();
-            if(meshes.Distinct().Count()!=M_TextGP.Letters.Length) throw new Exception("21文字分のメッシュが揃っていません。");
+            if(meshes.Distinct().Count()!=M_TextGP.Letters.Length) throw new Exception("25文字分のメッシュが揃っていません。");
             var scene=SceneManager.GetSceneByPath(Game);
             if(!scene.isLoaded) scene=EditorSceneManager.OpenScene(Game,OpenSceneMode.Additive);
             SceneManager.SetActiveScene(scene);
@@ -116,7 +120,7 @@ public static class M_TextGPSetup
             if(SceneManager.sceneCount>1) scene=EditorSceneManager.OpenScene(Game,OpenSceneMode.Single);
             SceneManager.SetActiveScene(scene);
             Selection.activeGameObject=scene.GetRootGameObjects().SelectMany(r=>r.GetComponentsInChildren<M_VoiceWordShooter>(true)).Single().gameObject;
-            Debug.Log("[Master] TextGP 21文字、右回り、スタミナUI、入力軸を設定。バックアップ "+backup);
+            Debug.Log("[Master] TextGP 25文字、右回り、スタミナUI、入力軸を設定。バックアップ "+backup);
             EditorUtility.DisplayDialog("Master","設定完了。Voice の Words と Cheers で単語を変更できます。\nM_Game で再生し、Enter でキーボード参加。","閉じる");
         }
         catch(Exception e)
@@ -132,7 +136,7 @@ public static class M_TextGPSetup
         if(!row) throw new Exception("TextGP の単語を生成できません。");
         try
         {
-            if(row.childCount!=21) throw new Exception("文字の数が一致しません。");
+            if(row.childCount!=M_TextGP.Letters.Length) throw new Exception("文字の数が一致しません。");
             float right=float.NegativeInfinity;
             for(int i=0;i<row.childCount;i++)
             {
@@ -189,13 +193,17 @@ public static class M_TextGPSetup
         set.cheer=Tint("Cheer",new Color(.1f,1,.52f));
         set.enemy=Tint("Incoming",new Color(1,.08f,.24f));
         set.letters=new GameObject[meshes.Length];
-        float size=meshes.Max(m=>Mathf.Max(m.bounds.size.x,m.bounds.size.y));
+        // 2つのFBXは元の字高が異なる。既存文字のサイズを保つためファイルごとに正規化。
+        var sizes=meshes.GroupBy(m=>AssetDatabase.GetAssetPath(m)).ToDictionary(g=>g.Key,
+            g=>g.Max(m=>Mathf.Max(m.bounds.size.x,m.bounds.size.y)));
+        float size=sizes.Values.Min();
         if(size<=0) throw new Exception("メッシュの寸法が不正です。");
         // 元FBXは XY 面に字形が並ぶ。Unity の X 軸反転は Y 軸の半回転で戻す。
         var rot=meshes[0].bounds.center.x<0?Quaternion.Euler(0,180,0):Quaternion.identity;
         for(int i=0;i<meshes.Length;i++)
         {
             Mesh mesh=meshes[i];
+            size=sizes[AssetDatabase.GetAssetPath(mesh)];
             string name="M_"+M_TextGP.Nodes[i];
             string path=Folder+"/"+name+".prefab";
             var existing=AssetDatabase.LoadAssetAtPath<GameObject>(path);

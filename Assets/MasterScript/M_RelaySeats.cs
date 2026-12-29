@@ -11,6 +11,9 @@ namespace MasterRelay
             public int Triangle { get; private set; } = -1;
             public int Square { get; private set; } = -1;
             internal readonly M_PadLayout Pad = new M_PadLayout();
+            // 成功した入力だけを数える。重複ボタンや押しっぱなしは進まない。
+            public int Progress => Vacant ? 0 : Keyboard ? 10 :
+                Square>=0 ? 4+Pad.Learned : Triangle>=0 ? 3 : Circle>=0 ? 2 : 1;
             public bool Vacant => Id < 0;
             public bool Keyboard => Id == 0;
             public bool Ready => Keyboard || (Square >= 0 && Pad.Ready);

@@ -1,0 +1,40 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2cfec09096c1429ca742b12566f30598, type: 3}
+  m_Name: M_SoundBank
+  m_EditorClassIdentifier: 
+  titleBGM: {fileID: 8300000, guid: 255f99a5395264075ac67f8e439633ec, type: 3}
+  mainStage1: {fileID: 8300000, guid: 6c926a4a6424a4239932cb8b6159a3cf, type: 3}
+  mainStage2: {fileID: 8300000, guid: f5ab10a10aee94cb28e2cb503a0de4b3, type: 3}
+  mainStage3: {fileID: 8300000, guid: 2f84f4d6e21024288b54551f6f5dde13, type: 3}
+  resultBGM: {fileID: 8300000, guid: 80f6e9133bfbd426fb99fe4ad6281f6b, type: 3}
+  pressKey: {fileID: 0}
+  selectUI: {fileID: 0}
+  crowd: {fileID: 8300000, guid: 782ce3da9422c41aeb0bab0b79b448f0, type: 3}
+  ground: {fileID: 8300000, guid: f407c29d1e412457baf5ec71a02dd412, type: 3}
+  buttonClick: {fileID: 8300000, guid: d05b888e4bad4415cbf7a1d5c39f3ff3, type: 3}
+  ok: {fileID: 8300000, guid: 23d2bc63c727945d99408146c7424045, type: 3}
+  yoiDon: {fileID: 8300000, guid: 8e0c71b4d3b3244d1a53d95c605f9e53, type: 3}
+  startGun: {fileID: 8300000, guid: d17fdd50fb3ee4d64842b31f25d9ac7f, type: 3}
+  modeChange: {fileID: 8300000, guid: dbf57f0c43f644e55b2018151d3efb91, type: 3}
+  yajiThrow: {fileID: 8300000, guid: a526e80f4af754f90bdc8bd3d3cbe2c2, type: 3}
+  hit: {fileID: 8300000, guid: 328207a82806f46b394d043df6a05e74, type: 3}
+  yokeru: {fileID: 8300000, guid: 0660d99b71e9649dc901bba0619b9111, type: 3}
+  first: {fileID: 8300000, guid: ea994e497975f49d1abaf58d42615599, type: 3}
+  second: {fileID: 8300000, guid: 4c6d0111b8ede4c0da841b7c92bea876, type: 3}
+  third: {fileID: 8300000, guid: 63085b8092cd4495ca5343f249907e40, type: 3}
+  fourth: {fileID: 8300000, guid: 46147bf9518094955863c8c45852373a, type: 3}
+  musicVolume: 0.24
+  crowdVolume: 0.10
+  groundVolume: 0.22
+  effectsVolume: 0.75
+  crossfadeSeconds: 0.8

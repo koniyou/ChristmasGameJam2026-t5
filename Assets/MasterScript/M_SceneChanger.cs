@@ -66,6 +66,12 @@ public sealed class M_SceneChanger : MonoBehaviour
     [Header("運動場")]
     public GameObject school,tree,megaphone,runner,podium,confetti;
     public AnimationClip run,win,clap;
+    [Header("タイトル専用　校庭")]
+    public Mesh trackMesh;
+    public Material[] trackMaterials;
+    public Material lawn,foliage;
+    public GameObject gym;
+    [Range(3f,11f)] public float titleSpeed=6.4f;
     public Shader artShader;
     [Header("赤・青・緑・黄の順")]
     public Color[] colors={new Color(1,.11f,.12f),new Color(.08f,.37f,1),new Color(.05f,.73f,.33f),new Color(1,.77f,.03f)};
@@ -77,6 +83,7 @@ public sealed class M_SceneChanger : MonoBehaviour
     private M_MenuHud primary,second;
     private M_Festival festival;
     private Font font;
+    private M_RelayAudio sound;
     public bool IsTitle => title;
     public bool Options => options;
     public bool Dual => dual;
@@ -102,6 +109,7 @@ public sealed class M_SceneChanger : MonoBehaviour
         // 旧版のシーンを開いた場合もボタンを重ねない。
         foreach (var b in canvas.GetComponentsInChildren<Button>(true)) b.gameObject.SetActive(false);
         font=MasterRelay.M_RelayHud.MakeFont();
+        sound=M_RelayAudio.Begin(gameObject,null,title);
         festival=new M_Festival(this,main);
         primary=new M_MenuHud(this,canvas,font,true);
 #if UNITY_EDITOR
@@ -164,11 +172,17 @@ public sealed class M_SceneChanger : MonoBehaviour
 #endif
         ShowSecond(!dual);
     }
-    public void Point(int index) { if(title) selected=index; }
+    public void Point(int index)
+    {
+        if(!title || selected==index) return;
+        selected=index;
+        sound?.Select();
+    }
     public void MouseHold(bool pressed) { mouseHeld=pressed; }
     public void Click(int index,bool keyboard=false)
     {
         if(!title) return;
+        if(options || index==1) sound?.Confirm(false);
         if(options)
         {
             if(index==0) ToggleDisplay();
@@ -211,7 +225,7 @@ public sealed class M_SceneChanger : MonoBehaviour
             if(Mathf.Abs(v)>.52f && Mathf.Abs(vertical)<.52f)
             {
                 int count=options?3:2;
-                selected=(selected+count+(v>0?-1:1))%count;
+                Point((selected+count+(v>0?-1:1))%count);
             }
             vertical=v;
             bool enter=Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter);
@@ -229,13 +243,19 @@ public sealed class M_SceneChanger : MonoBehaviour
         float clock=Time.timeSinceLevelLoad;
         festival.Step(clock);
         Fit(main);
-        if(dual) Fit(mirror);
+        if(dual)
+        {
+            mirror.transform.SetPositionAndRotation(main.transform.position,main.transform.rotation);
+            Fit(mirror);
+        }
         primary.Draw(clock);
         if(dual) second.Draw(clock);
     }
     private static void Fit(Camera c)
     {
-        c.orthographicSize=Mathf.Max(4.5f,8f/Mathf.Max(.1f,c.aspect));
+        float expand=Mathf.Max(1f,(16f/9f)/Mathf.Max(.1f,c.aspect));
+        if(c.orthographic) c.orthographicSize=4.5f*expand;
+        else c.fieldOfView=2*Mathf.Rad2Deg*Mathf.Atan(expand*Mathf.Tan(M_TitleTrack.Fov*.5f*Mathf.Deg2Rad));
     }
     private void OnApplicationFocus(bool active)
     {
@@ -247,5 +267,9 @@ public sealed class M_SceneChanger : MonoBehaviour
         festival?.Dispose();
         if(font && font.hideFlags==HideFlags.DontSave) Destroy(font);
     }
-    public void ChangeScene() => M_Flow.Go(sceneName);
+    public void ChangeScene()
+    {
+        sound?.Confirm(true);
+        M_Flow.Go(sceneName);
+    }
 }

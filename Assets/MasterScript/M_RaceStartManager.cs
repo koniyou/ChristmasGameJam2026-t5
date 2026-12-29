@@ -51,6 +51,7 @@ public class M_RaceStartManager : MonoBehaviour
     {
         var relay = FindObjectOfType<MasterRelay.M_LocalRelayManager>();
         while (relay && !relay.IsPlaying) yield return null;
+        if(relay) relay.Sound?.OnMarks();
         string[] messages = { "3", "2", "1", "GO!" };
 
         foreach (string message in messages)
@@ -60,6 +61,7 @@ public class M_RaceStartManager : MonoBehaviour
 
             if (message == "GO!")
             {
+                if(relay) relay.Sound?.Go();
                 // 全員の走行を開始
                 foreach (M_TrackRunner runner in runners)
                 {

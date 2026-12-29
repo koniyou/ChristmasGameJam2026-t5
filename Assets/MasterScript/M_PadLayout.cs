@@ -16,6 +16,7 @@ namespace MasterRelay
         private int count, candidate, pairedAxis;
         private string pref;
         private bool neutral;
+        internal int Learned => count;
         internal bool Ready => count == bindings.Length;
         internal string Prompt => Ready ? "" : Prompts[count] +
             (candidate != 0 ? " を離してください" : count < 2 ? " を奥まで押してください" : " を押してください");

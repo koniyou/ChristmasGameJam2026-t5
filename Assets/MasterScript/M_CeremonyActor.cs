@@ -8,7 +8,7 @@ using Object=UnityEngine.Object;
 internal sealed class M_CeremonyActor : IDisposable
 {
     private readonly Transform root,hips,left,right;
-    private readonly Vector3 mark;
+    private Vector3 mark;
     private readonly float phase,period,blend,height;
     private PlayableGraph graph;
     private AnimationMixerPlayable mixer;
@@ -60,6 +60,12 @@ internal sealed class M_CeremonyActor : IDisposable
         period=Mathf.Max(.01f,motion.length-blend);
         graph.Play();
         Step(0);
+    }
+    public void Run(float t,Vector3 position,Quaternion heading)
+    {
+        mark=position;
+        root.SetPositionAndRotation(mark,heading);
+        Step(t);
     }
     public void Step(float t)
     {

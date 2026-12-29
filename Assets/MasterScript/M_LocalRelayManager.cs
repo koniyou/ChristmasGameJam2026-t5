@@ -84,6 +84,7 @@ namespace MasterRelay
 
         private readonly M_RelayInput inputs = new M_RelayInput();
         private readonly M_RelayHud[] hud = new M_RelayHud[2];
+        internal M_RelayAudio Sound { get; private set; }
         private MicrophoneTester mic;
         private int runnerIndex, lastPass = -1;
         private float warningUntil, oldScale;
@@ -121,6 +122,8 @@ namespace MasterRelay
             Application.runInBackground = true;
             hudFont = M_RelayHud.MakeFont();
             for (int i = 0; i < 2; i++) hud[i] = new M_RelayHud(transform, i, hudFont);
+            Sound = M_RelayAudio.Begin(gameObject,this);
+            if (inputs.Seats.Ready) Sound?.Ready();
             initialized = true;
             voice.OnFired.AddListener(Fired);
             Display.onDisplaysUpdated += RefreshDisplays;
@@ -263,7 +266,13 @@ namespace MasterRelay
             }
             if (!focused) return;
             bool readyBefore = inputs.Seats.Ready;
+            int aBefore=inputs.Seats[0].Progress, bBefore=inputs.Seats[1].Progress;
             inputs.Poll();
+            if(!readyBefore && !inputs.DeviceLost)
+            {
+                if(inputs.Seats[0].Progress>aBefore || inputs.Seats[1].Progress>bBefore) Sound?.Registered();
+                if(inputs.Seats.Ready) Sound?.Ready();
+            }
             if (inputs.DeviceLost) CancelInput();
             if (inputs.Seats.Simultaneous) warningUntil = Time.unscaledTime + 1.5f;
             Wait(!inputs.Seats.Ready);
@@ -336,6 +345,7 @@ namespace MasterRelay
                 voiceKey = usingTriggers ? KeyCode.None : aid.pressed;
             }
             homeStraight = home;
+            if(voice.Cheer!=cheer) Sound?.ChangeMode();
             voice.Mode(cheer, Receiving || phase == M_Rules.Section.Fever || (home && cheer));
 
             cycleAim = !Receiving && aid.center;
@@ -375,6 +385,7 @@ namespace MasterRelay
             cycleAim=false;
             aim=Vector2.zero;
             if (presentation) presentation.BeginReceive();
+            if(!voice.Cheer) Sound?.ChangeMode();
             voice.Mode(true,true);
         }
 
@@ -410,8 +421,11 @@ namespace MasterRelay
                 return;
             }
             if (!IsPlaying || Time.deltaTime <= 0) return;
+            int before=assist.Index;
             var desired = assist.Step(Race.Players, eye, targetHeight, t.rotation, aim, aimDeadZone,
                 aimSpeed, invertAimY, cycleAim, aimAssistDelay, aimAssistSpeed, Time.deltaTime);
+            if(cycleAim && before!=assist.Index && aim.sqrMagnitude<=aimDeadZone*aimDeadZone)
+                Sound?.ChangeMode();
             cycleAim = false;
             if (presentation) presentation.Draw(desired);
             else t.rotation = desired;
@@ -472,6 +486,7 @@ namespace MasterRelay
         public void Finish()
         {
             SaveConfirmKeys();
+            Sound?.Finish(Race.Rank);
             CancelInput(); shooter.Clear(); onFinish.Invoke();
         }
     }

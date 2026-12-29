@@ -30,6 +30,8 @@ public sealed class M_GlyphSet : ScriptableObject
             // 既に補正された prefab には重ねない。文字間の並びはそのまま。
             if (Vector3.Dot(renderer.transform.right, obj.transform.right)>0f)
                 part.transform.localRotation=Quaternion.Euler(0,180,0)*part.transform.localRotation;
+            // 新旧 FBX のピボットに依存せず、回転後の中心を親にそろえる。
+            renderer.transform.position += part.transform.position - renderer.bounds.center;
             renderer.sharedMaterial = mat;
             float width = Mathf.Max(.2f,renderer.bounds.size.x);
             part.transform.localPosition = Vector3.right*(x+width*.5f);
