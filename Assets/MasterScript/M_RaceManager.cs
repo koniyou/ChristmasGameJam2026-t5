@@ -206,17 +206,30 @@ public sealed class M_RaceManager : MonoBehaviour
         finished = true;
         relay.Finish();
         M_Flow.ResultRank = Rank;
+        // 先着済みはゴール時刻、走行中はその時点の距離で並べる。
+        M_Flow.ByPlace=new int[players.Length];
+        for (int i=0;i<players.Length;i++) M_Flow.ByPlace[PlaceOf(i)-1]=i;
         M_Flow.Teams = players.Length;
         M_Flow.Seconds = Seconds;
         M_Flow.ResultLaps = totalLaps;
         M_Flow.Go(resultSceneName);
     }
+    // 表示、COMの狙い、表彰台で共用する。完全同着では登録順で一意にする。
+    public int PlaceOf(int team)
+    {
+        int rank=1;
+        for(int i=0;i<players.Length;i++)
+        {
+            if(i==team) continue;
+            int order=finishAt[i].CompareTo(finishAt[team]);
+            if (order==0) order=players[team].TotalDistance.CompareTo(players[i].TotalDistance);
+            if (order<0 || (order==0 && i<team)) ++rank;
+        }
+        return rank;
+    }
     private void UpdateRanking()
     {
-        Rank = 1;
-        float d = playerRunner.TotalDistance;
-        for (int i = 1; i < players.Length; ++i)
-            if (legs[i]==totalLaps ? finishAt[i] < finishAt[0] : players[i].TotalDistance > d) ++Rank;
+        Rank=PlaceOf(0);
         rankDisplay.Draw(Rank, Time.deltaTime, rankSpinSeconds);
         if (lastLap == Lap && lastRank == Rank) return;
         lastLap = Lap; lastRank = Rank;

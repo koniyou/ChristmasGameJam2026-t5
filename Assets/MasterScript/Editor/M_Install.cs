@@ -218,6 +218,13 @@ public static class M_Install
                     var transition = list.Single(c=>c.GetType().Name=="M_SceneChanger");
                     Require(Property(new SerializedObject(transition),"sceneName").stringValue==(i==0?"M_Game":"M_Title"),
                         Scenes[i]+" の次のシーンを確認してください。");
+                    var stage=(M_SceneChanger)transition;
+                    Require(stage.school && stage.tree && stage.runner && stage.artShader && !ShaderUtil.ShaderHasError(stage.artShader),
+                        Scenes[i]+" の校舎・木・走者・背景シェーダーを確認してください。");
+                    if(i==0) Require(stage.run && stage.megaphone,"タイトルの走りモーションとメガホンを確認してください。");
+                    else Require(stage.win && stage.clap && stage.podium && stage.confetti &&
+                        stage.confetti.GetComponentInChildren<ParticleSystem>(true),
+                        "リザルトの表彰台・モーション・紙吹雪を確認してください。");
                     continue;
                 }
                 Require(list.Count(c=>c.GetType().Name=="M_TrackRunner")==4,"走者数が4組ではありません。");

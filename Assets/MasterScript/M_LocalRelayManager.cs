@@ -227,6 +227,8 @@ namespace MasterRelay
             driver.Drive = Vector2.zero;
             if (allowTestSkip && Input.GetKeyDown(KeyCode.T))
             {
+                SaveConfirmKeys();
+                M_Flow.ByPlace=null;
                 M_Flow.ResultRank = 0; M_Flow.Go(Race.ResultScene); return;
             }
             if (inputs.QuitPressed)
@@ -457,8 +459,19 @@ namespace MasterRelay
             noticeUntil = Time.time + 1;
             onHit.Invoke();
         }
+        private void SaveConfirmKeys()
+        {
+            // 参加時に学習した実機の × をリザルトにも引き継ぐ。
+            for(int i=0;i<2;i++)
+            {
+                var seat=inputs.Seats[i];
+                M_Flow.Confirm[i]=seat.Id>0 && seat.Cross>=0 ?
+                    M_RelayInput.Button(seat.Id,seat.Cross) : KeyCode.None;
+            }
+        }
         public void Finish()
         {
+            SaveConfirmKeys();
             CancelInput(); shooter.Clear(); onFinish.Invoke();
         }
     }

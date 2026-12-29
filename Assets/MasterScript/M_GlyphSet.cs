@@ -26,6 +26,10 @@ public sealed class M_GlyphSet : ScriptableObject
         {
             var part = Instantiate(letters[M_TextGP.Letters.IndexOf(text[i])], obj.transform, false);
             var renderer = part.GetComponentInChildren<MeshRenderer>();
+            // TextGP のローカル頂点は Unity への取り込みで X が反転している。
+            // 既に補正された prefab には重ねない。文字間の並びはそのまま。
+            if (Vector3.Dot(renderer.transform.right, obj.transform.right)>0f)
+                part.transform.localRotation=Quaternion.Euler(0,180,0)*part.transform.localRotation;
             renderer.sharedMaterial = mat;
             float width = Mathf.Max(.2f,renderer.bounds.size.x);
             part.transform.localPosition = Vector3.right*(x+width*.5f);

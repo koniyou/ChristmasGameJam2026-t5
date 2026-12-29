@@ -24,7 +24,7 @@ public sealed class M_BallShooter : MonoBehaviour
     public Vector3[] callerPositions={M_ComCallers.DefaultPosition(0),M_ComCallers.DefaultPosition(1),M_ComCallers.DefaultPosition(2)};
     [Range(.1f,.8f)] public float callPreparation=.30f;
     private M_ComCallers callers;
-    private int pending=-1;
+    private int pending=-1, targetTeam=-1, preferredRank=1;
     private float releaseAt;
     [Min(2)] public float enemyInterval = 5.5f;
     [Min(.4f)] public float warningSeconds = 1.2f;
@@ -41,7 +41,7 @@ public sealed class M_BallShooter : MonoBehaviour
         public int power;
         public bool cheer, enemy, teamOnly;
         public float age, duration;
-        public int born;
+        public int born, target;
     }
     private readonly List<Shot> balls = new List<Shot>();
     private Vector3[] last;
@@ -103,12 +103,12 @@ public sealed class M_BallShooter : MonoBehaviour
         return Launch(word,power,relay.voice.Cheer,false,start,start + direction * distance,distance / speed);
     }
 
-    private bool Launch(string word,int power,bool cheer,bool enemy,Vector3 start,Vector3 end,float duration)
+    private bool Launch(string word,int power,bool cheer,bool enemy,Vector3 start,Vector3 end,float duration,int target=-1)
     {
         var obj=glyphs.CreateWord(word,cheer,enemy);
         if(!obj) return false;
         var s=new Shot { obj=obj, start=start, end=end, duration=Mathf.Max(.01f,duration),
-            power=power, cheer=cheer, enemy=enemy, teamOnly=!enemy && relay.Receiving, born=Time.frameCount };
+            power=power, cheer=cheer, enemy=enemy, target=target, teamOnly=!enemy && relay.Receiving, born=Time.frameCount };
         Pose(s,start);
         balls.Add(s);
         return true;
@@ -117,33 +117,60 @@ public sealed class M_BallShooter : MonoBehaviour
     {
         var cam=s.enemy?relay.runnerCamera:relay.supportCamera;
         s.obj.SetPositionAndRotation(position,cam.transform.rotation);
+        // COM同士の投擲はカメラから遠くても巨大化させない。
         float span=2*Vector3.Distance(position,cam.transform.position)*Mathf.Tan(cam.fieldOfView*Mathf.Deg2Rad*.5f);
         float unit=Mathf.Min(.105f,.68f*cam.aspect/Mathf.Max(1,s.obj.childCount));
         float size=Mathf.Clamp(span*unit,.04f,2.5f);
+        if(s.enemy && s.target>0) size=Mathf.Min(size,.72f);
         if(s.enemy) size=Mathf.Lerp(.09f,size,M_Sideline.Ease(s.age/.23f));
         s.obj.localScale=Vector3.one*size;
+    }
+    private bool CanTarget(int i)
+    {
+        var r=race.Players[i];
+        return race.PlaceOf(i)<=2 && !r.AtLine && r.Progress>=.09f &&
+            r.Progress<Mathf.Min(.86f,race.cheerStart) && (1f-r.Progress)*r.LapLength>=28f;
+    }
+    private int PickTarget()
+    {
+        int other=-1;
+        for(int i=0;i<race.Players.Length;i++)
+        {
+            if(!CanTarget(i)) continue;
+            if(race.PlaceOf(i)==preferredRank) return i;
+            other=i;
+        }
+        return other;
+    }
+    private Vector3 Predict(int index)
+    {
+        var r=race.Players[index];
+        return r.Ahead(r.CurrentSpeed*r.Multiplier*warningSeconds)+Vector3.up*relay.targetHeight;
     }
     private void TryAttack()
     {
         if(callers==null || callers.Count==0) return;
-        var runner=race.Runner;
-        bool allowed=enemyEnabled && Ready && runner.Progress>=.09f &&
-            runner.Progress<Mathf.Min(.86f,race.cheerStart) && race.DistanceToPass>=28f;
-        if(!allowed) pending=-1;
-        Vector3 end=runner.Ahead(runner.CurrentSpeed*runner.Multiplier*warningSeconds)+Vector3.up*relay.targetHeight;
-        if(allowed && pending<0 && race.Seconds>=nextAttack)
+        // 予備動作中に3位以下に落ちた場合も、改めて対象と投げ手を選ぶ。
+        if(!enemyEnabled || !Ready || (pending>=0 && !CanTarget(targetTeam))) pending=-1;
+        if(enemyEnabled && Ready && pending<0 && race.Seconds>=nextAttack)
         {
-            pending=callers.Prepare(runner.transform.position,runner.transform.forward,end,race.Seconds);
-            releaseAt=race.Seconds+callPreparation;
+            targetTeam=PickTarget();
+            if(targetTeam>=0)
+            {
+                var tr=race.Players[targetTeam].transform;
+                pending=callers.Prepare(tr.position,tr.forward,Predict(targetTeam),race.Seconds,targetTeam);
+                releaseAt=race.Seconds+callPreparation;
+            }
         }
-        callers.Face(pending>=0?end:Center(0),race.Seconds);
+        callers.Face(pending>=0 ? Predict(targetTeam) : Center(0),race.Seconds);
         if(pending<0 || race.Seconds<releaseAt) return;
-        // 予備動作後、実際に描画中の頭の位置から生成。着弾地点はここで固定。
         Vector3 start=callers.Mouth(pending);
         pending=-1;
         nextAttack=race.Seconds+Mathf.Max(warningSeconds+1,enemyInterval)-callPreparation;
         string word=relay.voice.GetEnemyWord(ref enemyIndex);
-        if(Launch(word,enemyPower,false,true,start,end,warningSeconds)) incoming=warningSeconds;
+        if(!Launch(word,enemyPower,false,true,start,Predict(targetTeam),warningSeconds,targetTeam)) return;
+        preferredRank=3-race.PlaceOf(targetTeam);
+        if(targetTeam==0) incoming=warningSeconds;
     }
     private Vector3 Center(int i) => race.Players[i].transform.position + Vector3.up*relay.targetHeight;
 
@@ -157,7 +184,7 @@ public sealed class M_BallShooter : MonoBehaviour
             if(s.born==Time.frameCount) continue;
             float dt=Mathf.Min(Time.deltaTime,s.duration-s.age);
             s.age+=dt;
-            if(s.enemy) incoming=Mathf.Max(0,s.duration-s.age);
+            if(s.enemy && s.target==0) incoming=Mathf.Max(0,s.duration-s.age);
             Vector3 from=s.obj.position, to=Vector3.Lerp(s.start,s.end,s.age/s.duration);
             if(s.enemy)
             {
@@ -171,7 +198,8 @@ public sealed class M_BallShooter : MonoBehaviour
             for(int i=0;i<race.Players.Length;i++)
             {
                 // 交換中の応援は途中で相手が横切っても味方だけに効く。
-                if ((s.enemy || s.teamOnly) && i != 0) continue;
+                if (s.teamOnly && i!=0) continue;
+                if (s.enemy && (i!=s.target || race.PlaceOf(i)>2 || race.Players[i].AtLine)) continue;
                 Vector3 current=Vector3.Lerp(last[i],Center(i),dt/Time.deltaTime);
                 Vector3 a=from-last[i], b=to-current;
                 float miss=M_Impact.MissSquared(a.x,a.y,a.z,b.x,b.y,b.z);
@@ -184,9 +212,9 @@ public sealed class M_BallShooter : MonoBehaviour
             if(hit)
             {
                 hit.SetEffect(M_Rules.Factor(s.cheer,s.power,maxBoost,maxSlow),seconds);
-                relay.Hit(hit,s.cheer,s.enemy);
+                if(!s.enemy || s.target==0) relay.Hit(hit,s.cheer,s.enemy);
             }
-            if(s.enemy)
+            if(s.enemy && s.target==0)
             {
                 incoming=0;
                 notice=hit?"野次が命中！  減速中":"回避成功！";

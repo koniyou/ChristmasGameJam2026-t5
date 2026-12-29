@@ -7,7 +7,7 @@ public sealed class M_ComCallers : IDisposable
     private readonly M_FieldActor[] people;
     private readonly float[] lastCall;
     private static readonly Color[] Colors={
-        new Color(.18f,.51f,1),new Color(1,.72f,.05f),new Color(.21f,.87f,.5f)
+        new Color(.18f,.51f,1),new Color(.21f,.87f,.5f),new Color(1,.72f,.05f)
     };
     public int Count => people.Length;
     public M_ComCallers(GameObject source,M_TrackRunner[] teams,Vector3[] marks,float height)
@@ -47,12 +47,13 @@ public sealed class M_ComCallers : IDisposable
             body.Pose(now+.57f*i,0,0,0,shout);
         }
     }
-    public int Prepare(Vector3 runner,Vector3 direction,Vector3 destination,float now)
+    public int Prepare(Vector3 runner,Vector3 direction,Vector3 destination,float now,int targetTeam)
     {
         int best=-1;
         float bestScore=float.NegativeInfinity;
         for(int i=0;i<people.Length;i++)
         {
+            if (i+1==targetTeam) continue; // 自分の組には投げない
             var point=people[i].Root.position;
             float front=Vector3.Dot((point-runner).normalized,direction);
             float score=front*24-Vector3.Distance(point,destination);
