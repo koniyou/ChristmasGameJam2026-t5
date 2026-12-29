@@ -3872,6 +3872,10 @@ MonoBehaviour:
   exchangeLane: 1
   exchangeZone: 18
   tolerance: 0.55
+  receiveStart: 0.75
+  mergeMetres: 12
+  receiverPace: 8.5
+  handReach: 1.85
   rankSpinSeconds: 0.42
   feverStart: 0.4
   feverEnd: 0.6
@@ -3917,6 +3921,7 @@ MonoBehaviour:
   aimAssistDelay: 0.07
   aimAssistSpeed: 240
   forceSplitScreen: 0
+  previewTwoDisplays: 0
   allowTestSkip: 1
   onCheckpoint:
     m_PersistentCalls:
@@ -3994,6 +3999,9 @@ MonoBehaviour:
   lensEmission: 3.5
   matchRunnerHeight: 1
   modelHeight: 1.75
+  receiveBlendSeconds: 0.85
+  receiveCameraDistance: 3.8
+  turnForwardSeconds: 0.52
   restPoint: {x: 6, y: 0, z: 0}
   walkSeconds: 2
   frameSeconds: 0.62
