@@ -1590,7 +1590,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7a7f83586ed25aa9a8c6c4148b6a209e, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  maxStamina: 100
+  maxStamina: 150
 --- !u!135 &617086896
 SphereCollider:
   m_ObjectHideFlags: 0
