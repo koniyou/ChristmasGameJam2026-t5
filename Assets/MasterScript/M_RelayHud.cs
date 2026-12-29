@@ -9,8 +9,8 @@ namespace MasterRelay
         private static readonly Color Ink = new Color32(10, 25, 44, 228);
         private static readonly Color Pale = new Color32(207, 224, 245, 255);
         private readonly Canvas canvas;
-        private readonly RectTransform pane, lobby, sight, status, line;
-        private readonly Text role, heading, hint, keys, word, meter, last;
+        private readonly RectTransform pane, lobby, sight, status, plate, strip, raceInfo;
+        private readonly Text role, heading, hint, keys;
         private readonly Font font;
         private readonly int player;
         private readonly Color tint;
@@ -18,9 +18,14 @@ namespace MasterRelay
         private readonly RawImage arc, marker, promptArt;
         private readonly Text message, count, alert, energyValue;
         private readonly RectTransform energyBar, energyFill, alertBox;
+        private readonly WordPanel heckle, cheer;
+        private readonly Image energyColor;
         private readonly Image sightArt;
-        private int shots;
-        private float flashUntil;
+        private static readonly Color Red = new Color32(255, 115, 91, 255);
+        private static readonly Color Green = new Color32(78, 240, 193, 255);
+        private static readonly Color Navy = new Color32(9, 22, 41, 248);
+        private static readonly Color Muted = new Color32(70, 91, 113, 255);
+        private Vector2 cachedSize;
 
         public static Font MakeFont()
         {
@@ -49,18 +54,17 @@ namespace MasterRelay
             scaler.referenceResolution = new Vector2(1360, 770);
             scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
             pane = Node(go.transform, "View", .5f, .5f, 0, 0, 0, 0);
-            var plate = Panel(pane, "Player", 0, 1, 151, -49, 262, 58, Ink);
+            plate = Panel(pane, "Player", 0, 1, 151, -49, 262, 58, Ink);
             Panel(plate, "Stripe", 0, .5f, 3, 0, 6, 58, tint);
             role = Label(plate, 0, 0, 242, 44, 26, tint);
-            var strip = Panel(pane, "Controls", .5f, 0, 0, 43, 622, 48, Ink);
+            strip = Panel(pane, "Controls", .5f, 0, 0, 43, 622, 48, Ink);
             keys = Label(strip, 0, 0, 604, 42, 20, Color.white);
-            status = Panel(pane, "Voice", .5f, 0, 0, 136, 622, 124, Ink);
-            word = Label(status, -70, 31, 442, 40, 25, Color.white, TextAnchor.MiddleLeft);
-            meter = Label(status, 222, 31, 132, 40, 22, tint, TextAnchor.MiddleRight);
-            var track = Panel(status, "Power", .5f, .5f, 0, -1, 582, 8, new Color32(65, 85, 110, 255));
-            line = Panel(track, "Fill", 0, .5f, 0, 0, 0, 8, tint);
-            line.pivot = new Vector2(0, .5f);
-            last = Label(status, 0, -32, 582, 38, 19, Pale, TextAnchor.MiddleLeft);
+            // 発声UIの中央は一人称のメガホンのために空けておく。
+            status = Node(pane, "Voice", .5f, .5f, 0, 0, 0, 0);
+            status.anchorMin = Vector2.zero;
+            status.anchorMax = Vector2.one;
+            heckle = new WordPanel(this, false);
+            cheer = new WordPanel(this, true);
             sight = Node(pane, "Aim", .5f, .5f, 0, 0, 42, 42);
             for (int side = -1; side <= 1; side += 2)
             {
@@ -71,18 +75,27 @@ namespace MasterRelay
             }
             Panel(sight, "Center", .5f, .5f, 0, 0, 4, 4, tint);
             sightArt = Panel(sight, "Snyper", .5f,.5f,0,0,75,80,Color.white).GetComponent<Image>();
+            sightArt.preserveAspect = true;
             sightArt.enabled = false;
             breathRoot = Node(pane,"Breath",.5f,0,0,0,0,0);
             arc = Artwork("Gauge");
             marker = Artwork("Timing");
             promptArt = Artwork("Grade");
-            var strip2 = Panel(pane,"Race State",.5f,1,0,-110,602,43,Ink);
-            message = Label(strip2,0,0,580,38,20,Pale);
-            energyBar=Panel(pane,"Support Stamina",1,1,-186,-49,332,58,Ink);
-            energyValue=Label(energyBar,-102,0,114,42,20,Color.white);
-            var bar=Panel(energyBar,"Track",.5f,.5f,52,0,202,24,new Color32(56,77,92,255));
-            energyFill=Panel(bar,"Fill",0,.5f,0,0,202,24,tint);
-            energyFill.pivot=new Vector2(0,.5f);
+            raceInfo = Panel(pane,"Race State",.5f,1,0,-110,602,43,Ink);
+            message = Label(raceInfo,0,0,580,38,20,Pale);
+            energyBar = Node(pane, "Support Stamina", 0, 0, 50, 32, 54, 540);
+            energyBar.pivot = new Vector2(.5f,0);
+            Shape(energyBar, Navy, Muted, 16, 2);
+            var title = Label(energyBar,0,245,48,26,18,Pale);
+            title.text = "体力";
+            energyValue = Label(energyBar,0,215,50,32,23,Color.white);
+            var bar = Panel(energyBar, "Track", .5f, 0, 0, 12, 30, 448, Muted);
+            bar.pivot = new Vector2(.5f, 0);
+            energyFill = Panel(bar, "Fill", .5f, 0, 0, 0, 30, 448, Green);
+            energyFill.pivot = new Vector2(.5f, 0);
+            energyColor = energyFill.GetComponent<Image>();
+            for (int tick = 1; tick < 10; tick++)
+                Panel(bar, "Tick", .5f, tick / 10f, 0, 0, 30, 3, Navy);
             alertBox=Panel(pane,"Baton and incoming",.5f,1,0,-170,608,58,new Color32(95,34,28,240));
             alert=Label(alertBox,0,0,592,50,24,new Color32(255,240,166,255));
             count = Label(pane,0,0,310,140,86,Color.white);
@@ -91,6 +104,95 @@ namespace MasterRelay
             Panel(lobby, "Accent", .5f, 1, 0, -3, 590, 6, tint);
             heading = Label(lobby, 0, 39, 560, 58, 33, tint);
             hint = Label(lobby, 0, -33, 560, 74, 21, Color.white);
+        }
+
+        private static M_HudPlate Shape(RectTransform r, Color fill, Color rim, float radius, float border)
+        {
+            var graphic = r.gameObject.AddComponent<M_HudPlate>();
+            graphic.Setup(fill, rim, radius, border);
+            return graphic;
+        }
+
+        // 横幅の狭い左右分割時も、各自の画面内で左ゲージ・両手元・中央の空きを確保。
+        private void FitSupport()
+        {
+            Vector2 size = pane.rect.size;
+            if (size == cachedSize || size.x < 1 || size.y < 1) return;
+            cachedSize = size;
+            float w = size.x, h = size.y;
+            float sx = Mathf.Clamp(w / 1360f, .66f, 1.15f);
+            float sy = Mathf.Clamp(h / 770f, .75f, 1.20f);
+            energyBar.localScale = new Vector3(sx, sy, 1);
+            energyBar.anchoredPosition = new Vector2(48 * sx, 32 * sy);
+            float scale = Mathf.Min(sx, sy);
+            float offset = Mathf.Max(112 * sx + 120 * scale, w * .20f);
+            heckle.Place(offset, scale, sy);
+            cheer.Place(offset, scale, sy);
+            float diameter = Mathf.Clamp(Mathf.Min(w * .13f, h * .21f), 84f, 168f);
+            sightArt.rectTransform.sizeDelta = new Vector2(diameter, diameter);
+        }
+
+        private sealed class WordPanel
+        {
+            private readonly RectTransform root, fill;
+            private readonly M_HudPlate face, badge;
+            private readonly Text type, current, next, button;
+            private readonly Color accent;
+            private readonly string title;
+            private readonly bool isCheer;
+            private readonly float side;
+
+            public WordPanel(M_RelayHud hud, bool isCheer)
+            {
+                this.isCheer = isCheer;
+                side = isCheer ? -1 : 1;
+                accent = isCheer ? Green : Red;
+                title = isCheer ? "応援" : "野次";
+                root = Node(hud.status, title, isCheer ? 1 : 0, 0, 0, 0, 240, 114);
+                face = Shape(root, Navy, accent, 16, 3);
+                type = hud.Label(root, -side * 12, 33, 182, 26, 19, accent);
+                current = hud.Label(root, 0, -4, 222, 49, 32, Color.white);
+                var bar = Panel(root,"Power",.5f,.5f,0,-36,206,7,Muted);
+                fill = Panel(bar,"Fill",0,.5f,0,0,0,7,accent);
+                fill.pivot = new Vector2(0,.5f);
+
+                var preview = Node(root, "Next", .5f,.5f,-42 * side,-83,204,68);
+                Shape(preview, Ink, Muted, 12, 2);
+                hud.Label(preview,0,15,184,24,16,accent).text = "次の" + title;
+                next = hud.Label(preview,0,-12,188,33,23,Color.white);
+
+                var key = Node(root,"Button",.5f,.5f,116 * side,54,78,78);
+                badge = Shape(key, Navy, accent, 39, 4);
+                button = hud.Label(key,0,0,67,48,29,Color.white);
+                button.horizontalOverflow = HorizontalWrapMode.Wrap;
+                button.verticalOverflow = VerticalWrapMode.Truncate;
+            }
+
+            public void Place(float offset, float scale, float heightScale)
+            {
+                root.anchoredPosition = new Vector2(side * offset, 32 * heightScale + 117 * scale);
+                root.localScale = new Vector3(scale,scale,1);
+            }
+
+            public void Draw(M_VoiceWordShooter voice, string key, bool auto)
+            {
+                bool selected = voice.Cheer == isCheer;
+                bool empty = voice.State == M_VoiceWordShooter.Phase.Empty && !auto;
+                bool speaking = selected && voice.State == M_VoiceWordShooter.Phase.Listening;
+                bool loading = selected && empty && voice.ReloadProgress > 0;
+                float amount = speaking ? voice.Power * .01f : loading ? voice.ReloadProgress : 0;
+                button.text = key;
+                button.fontSize = button.resizeTextMaxSize = key.Length > 1 ? 19 : 30;
+                badge.color = speaking || loading ? accent : Navy;
+                button.color = speaking || loading ? Navy : Color.white;
+                face.SetRim(speaking || loading ? Color.white : accent);
+                type.text = title + (speaking ? "    威力 " + voice.Power :
+                    loading ? $"    装填 {voice.ReloadProgress:P0}" : auto ? "    自動装填" : empty ? "" : "    長押しで発声");
+                string word = voice.Word(isCheer);
+                current.text = word.Length == 0 ? "設定なし" : empty ? "長押しで装填" : word;
+                next.text = empty ? word : voice.Preview(isCheer);
+                fill.sizeDelta = new Vector2(206 * Mathf.Clamp01(amount), 7);
+            }
         }
 
         private RawImage Artwork(string name)
@@ -126,7 +228,8 @@ namespace MasterRelay
             pane.anchorMax = new Vector2(dual ? 1 : .5f * (output + 1), 1);
             pane.offsetMin = pane.offsetMax = Vector2.zero;
             role.text = (player + 1) + (support ? "P    /    野次・応援" : "P    /    走者");
-            status.gameObject.SetActive(support);
+            status.gameObject.SetActive(false);
+            cachedSize = Vector2.zero;
         }
 
         public void Draw(M_RelayInput input, bool support, M_VoiceWordShooter voice, MicrophoneTester mic,
@@ -136,23 +239,28 @@ namespace MasterRelay
             var seat = pair[player];
             bool waiting = !pair.Ready || !focus;
             if (lobby.gameObject.activeSelf != waiting) lobby.gameObject.SetActive(waiting);
+            bool breath = !waiting && support && game.Breathing;
+            bool aiming = support && !waiting && game.Race.Running && !breath;
+            plate.gameObject.SetActive(!aiming);
+            strip.gameObject.SetActive(!aiming && !breath);
+            status.gameObject.SetActive(aiming);
             energyBar.gameObject.SetActive(!waiting && support);
-            if(!waiting && support)
+            if (!waiting && support)
             {
-                energyValue.text="体力  "+Mathf.CeilToInt(game.SupportEnergy);
-                energyFill.sizeDelta=new Vector2(2.02f*game.SupportEnergy,24);
-                energyFill.GetComponent<Image>().color=game.SupportEnergy<=25?new Color32(255,105,82,255):tint;
+                FitSupport();
+                energyValue.text = Mathf.CeilToInt(game.SupportEnergy).ToString();
+                energyFill.sizeDelta = new Vector2(30, 448f * Mathf.Clamp01(game.SupportEnergy * .01f));
+                energyColor.color = game.SupportEnergy <= 25 ? Red : Green;
             }
+            raceInfo.anchoredPosition = new Vector2(0, aiming ? -38 : -110);
+            alertBox.anchoredPosition = new Vector2(0, aiming ? -100 : -170);
             string baton = seat.Keyboard ? (player==0?"F":"Enter") : "B / ○";
             string cue=waiting?"":game.Race.ExchangeHint(support,baton);
             if(!waiting && !support && cue.Length==0) cue=game.Shooter.Alert;
             alertBox.gameObject.SetActive(cue.Length>0);
             alert.text=cue;
-            bool breath = !waiting && support && game.Breathing;
             Breath(game, breath && game.InMinigame);
-            keys.transform.parent.gameObject.SetActive(!breath);
-            bool aiming = support && !waiting && game.Race.Running && !breath;
-            if (aiming && game.reticle && !sightArt.enabled)
+            if (aiming && game.reticle && sightArt.sprite != game.reticle)
             {
                 sightArt.sprite = game.reticle;
                 sightArt.enabled = true;
@@ -160,22 +268,17 @@ namespace MasterRelay
                     if (sight.GetChild(n) != sightArt.transform) sight.GetChild(n).gameObject.SetActive(false);
             }
             count.text = support && !waiting ? game.Countdown : "";
-            if (message.transform.parent.gameObject.activeSelf == waiting)
-                message.transform.parent.gameObject.SetActive(!waiting);
-            if (!waiting)
+            raceInfo.gameObject.SetActive(!waiting);
+            if (!waiting && !aiming)
             {
                 string progress = $"  {game.Race.Lap} / {game.Race.Laps} 周";
-                message.text = support ?
-                    (breath ? "深呼吸" : voice.Cheer ? "応援  /  味方" :
-                        (voice.IsFever ? "FEVER" : "野次") + "  /  " + game.Race.Players[game.TargetIndex].name)
-                    + "      " + progress :
+                message.text = support ? progress :
                     ($"レーン {game.runner.CurrentLane}  "+(game.runner.Following?"隣のレーンで追い抜こう":game.runner.Multiplier>1?"加速中":game.runner.Multiplier<1?"減速中":"")) + "     " +
                     $" {game.Race.Rank} 位     {progress}     {game.Race.Seconds:0.0} s";
             }
             if (sight.gameObject.activeSelf != aiming) sight.gameObject.SetActive(aiming);
             if (waiting)
             {
-                if (status.gameObject.activeSelf) status.gameObject.SetActive(false);
                 heading.text = !focus ? "ゲーム画面をクリック" :
                     seat.Ready ? "準備 OK" :
                     seat.Vacant ? (pair.Next == player ? "A / × を押して参加" : "1P の参加を待っています") :
@@ -188,8 +291,8 @@ namespace MasterRelay
             }
 
             bool kb = seat.Keyboard;
-            bool cheer=voice.Cheer && !breath;
-            string action = kb ? (cheer ? (player==0?"Q":"R") : (player == 0 ? "E" : "Space")) : (cheer?"A / ×":"Y / △");
+            string heckleKey = kb ? (player == 0 ? "E" : "Space") : "Y／△";
+            string cheerKey = kb ? (player == 0 ? "Q" : "R") : "A／×";
             string move = kb ? (player == 0 ? "WASD" : "矢印") : "左スティック";
             if (!support)
             {
@@ -199,38 +302,28 @@ namespace MasterRelay
             }
             if (breath || !game.Race.Running)
             {
-                status.gameObject.SetActive(false);
                 if(breath)
                     message.text=game.GoingInfield ? "コース内側へ移動中" :
-                        game.InMinigame ? "深呼吸    中央で " + action + "    体力 " + game.readyAbove + " 超で復帰" : "呼吸が整った！";
+                        game.InMinigame ? "深呼吸    中央で " + heckleKey + "    体力 " + game.readyAbove + " 超で復帰" : "呼吸が整った！";
                 else keys.text = "スタートを待っています";
                 return;
             }
-            if (!status.gameObject.activeSelf) status.gameObject.SetActive(true);
-            if (shots != voice.Shots) { shots = voice.Shots; flashUntil = Time.unscaledTime + .8f; }
-            bool fired = Time.unscaledTime < flashUntil;
-            string reload = action;
+            bool fever = game.Race.Section == M_Rules.Section.Fever;
+            bool home = game.Race.Section == M_Rules.Section.Cheer;
+            heckle.Draw(voice, heckleKey, fever);
+            cheer.Draw(voice, cheerKey, fever || home);
+            string target = game.TargetIndex == 0 ? "味方" : game.Race.Players[game.TargetIndex].name;
             string center = kb ? (player == 0 ? "C" : "/") : "X / □";
-            string prompt;
-            switch (voice.State)
-            {
-                case M_VoiceWordShooter.Phase.Listening: prompt = "発声中   離すと発射"; break;
-                case M_VoiceWordShooter.Phase.Empty: prompt = reload + "   長押しでリロード"; break;
-                default: prompt = action + "   長押しで発声・離すと発射"; break;
-            }
-            if(voice.Hint.Length>0) prompt=voice.Hint;
-            keys.text = move + "   照準      " + center + (voice.Cheer ? "   追尾      " : "   相手切替      ") + prompt;
-            word.text = (!game.Shooter.Ready ? "Tools > Master > 4 で TextGP を設定" :
-                voice.NextWord.Length==0 ? "Voice の単語設定を確認" :
+            string info = !game.Shooter.Ready ? "Tools > Master > 4 で TextGP を設定" :
                 !mic.IsReceiving ? "マイク未接続   M で再試行" :
-                (voice.Cheer ? "応援    " : voice.IsFever ? "FEVER    " : "") +
-                (voice.State == M_VoiceWordShooter.Phase.Empty ? "未装填" : voice.LoadedWord));
-            bool empty = voice.State == M_VoiceWordShooter.Phase.Empty;
-            meter.text = empty ? $"装填  {voice.ReloadProgress:P0}" : "威力  " + voice.Power;
-            line.sizeDelta = new Vector2(582f * (empty ? voice.ReloadProgress : voice.Power*.01f), 8);
-            last.color = fired ? tint : Pale;
-            last.text = game.Feedback.Length > 0 ? game.Feedback : "NEXT   " + voice.NextWord + (shots == 0 ? "" :
-                "       発射  #" + shots + "    " + voice.LastWord + "   /   " + voice.LastPower);
+                voice.Hint.Length > 0 ? voice.Hint :
+                game.Feedback.Length > 0 ? game.Feedback :
+                voice.State == M_VoiceWordShooter.Phase.Listening ? "発声中   離すと発射" :
+                voice.State == M_VoiceWordShooter.Phase.Empty ?
+                    (home ? "野次は長押しで装填   応援は自動" : "長押しで装填") :
+                (fever ? "FEVER   " : "") + move + "  照準    " + center + "  切替";
+            message.text = $"{player + 1}P    {game.Race.Lap}/{game.Race.Laps} 周    " +
+                (game.LockedRunner ? "追尾  " : "照準  ") + target + "      " + info;
         }
 
         private static RectTransform Node(Transform parent, string name, float ax, float ay, float x, float y, float w, float h)

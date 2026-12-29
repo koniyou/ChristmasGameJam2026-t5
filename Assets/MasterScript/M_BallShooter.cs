@@ -76,8 +76,25 @@ public sealed class M_BallShooter : MonoBehaviour
         if(!Ready || !race.Running || !cam || power<1) return false;
         Ray ray = cam.ViewportPointToRay(new Vector3(.5f,.5f,0));
         float begin=Mathf.Clamp(spawnDistance,0,rayLength-.1f);
-        return Launch(word,power,relay.voice.Cheer,false,ray.GetPoint(begin),ray.GetPoint(rayLength),
-            (rayLength-begin)/Mathf.Max(1,shootPower));
+        Vector3 start = ray.GetPoint(begin);
+        Vector3 direction = ray.direction;
+        float speed = Mathf.Max(1f, shootPower);
+        // カメラは走者の現在位置に合わせる。追尾完了時だけ発射方向に移動分を加味。
+        // 発射後の弾道は固定し、横切った別の走者にも命中する。
+        var target = relay.LockedRunner;
+        if (target && !target.AtLine)
+        {
+            Vector3 line = target.transform.position + Vector3.up * relay.targetHeight - start;
+            for (int i = 0; i < 2; i++)
+            {
+                float lead = target.CurrentSpeed * target.Multiplier * line.magnitude / speed;
+                line = target.Ahead(Mathf.Min(lead, Mathf.Max(0, target.StopAt - target.TotalDistance)))
+                       + Vector3.up * relay.targetHeight - start;
+            }
+            if (line.sqrMagnitude > .001f) direction = line.normalized;
+        }
+        float distance = rayLength - begin;
+        return Launch(word,power,relay.voice.Cheer,false,start,start + direction * distance,distance / speed);
     }
 
     private bool Launch(string word,int power,bool cheer,bool enemy,Vector3 start,Vector3 end,float duration)
@@ -147,7 +164,8 @@ public sealed class M_BallShooter : MonoBehaviour
             M_TrackRunner hit=null;
             for(int i=0;i<race.Players.Length;i++)
             {
-                if((i==0)!=(s.enemy||s.cheer)) continue;
+                // COMの妨害だけ自チーム限定。プレイヤーの発声は味方にも敵にも効く。
+                if (s.enemy && i != 0) continue;
                 Vector3 current=Vector3.Lerp(last[i],Center(i),dt/Time.deltaTime);
                 Vector3 a=from-last[i], b=to-current;
                 float miss=M_Impact.MissSquared(a.x,a.y,a.z,b.x,b.y,b.z);
@@ -160,7 +178,7 @@ public sealed class M_BallShooter : MonoBehaviour
             if(hit)
             {
                 hit.SetEffect(M_Rules.Factor(s.cheer,s.power,maxBoost,maxSlow),seconds);
-                relay.Hit(hit,s.cheer);
+                relay.Hit(hit,s.cheer,s.enemy);
             }
             if(s.enemy)
             {

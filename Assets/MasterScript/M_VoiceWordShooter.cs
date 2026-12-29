@@ -35,7 +35,7 @@ public sealed class M_VoiceWordShooter : MonoBehaviour
     public Phase State { get; private set; } = Phase.Loaded;
     public bool IsFever => fever;
     public string LoadedWord => State == Phase.Empty ? "" : current;
-    public string NextWord => next;
+    public string NextWord => State == Phase.Empty ? current : next;
     public int Power { get; private set; }
     public string LastWord { get; private set; } = "";
     public int LastPower { get; private set; }
@@ -48,10 +48,9 @@ public sealed class M_VoiceWordShooter : MonoBehaviour
     {
         if (Cheer != cheer)
         {
-            if (State==Phase.Empty) AdvanceWord();
+            // 残弾は共通。種類を変えても装填は完了しない。
             CancelVoice(); ReloadUp();
-            Cheer=cheer; State=Phase.Loaded;
-            RefreshWords();
+            Cheer=cheer;
         }
         SetFever(auto);
     }
@@ -72,7 +71,11 @@ public sealed class M_VoiceWordShooter : MonoBehaviour
     private string hint = "";
     public string Hint => hint;
 
-    private string current="", next="";
+    private string heckleNow="", heckleNext="", cheerNow="", cheerNext="";
+    private string current => Word(Cheer);
+    private string next => Preview(Cheer);
+    public string Word(bool cheer) => cheer ? cheerNow : heckleNow;
+    public string Preview(bool cheer) => cheer ? cheerNext : heckleNext;
     public string GetEnemyWord(ref int from)
     {
         int found=M_TextGP.Find(words,from);
@@ -84,11 +87,14 @@ public sealed class M_VoiceWordShooter : MonoBehaviour
     private void OnValidate() { RefreshWords(); }
     private void RefreshWords()
     {
-        string[] table=Cheer ? cheers : words;
-        int i=M_TextGP.Find(table,Cheer ? cheerIndex : attackIndex);
-        current=i<0 ? "" : M_TextGP.Normalize(table[i]);
-        next=i<0 ? "" : M_TextGP.Normalize(table[M_TextGP.Find(table,i+1)]);
-        if(Cheer) cheerIndex=i; else attackIndex=i;
+        ReadPair(words, ref attackIndex, out heckleNow, out heckleNext);
+        ReadPair(cheers, ref cheerIndex, out cheerNow, out cheerNext);
+    }
+    private static void ReadPair(string[] table, ref int index, out string now, out string later)
+    {
+        index = M_TextGP.Find(table, index);
+        now = index < 0 ? "" : M_TextGP.Normalize(table[index]);
+        later = index < 0 ? "" : M_TextGP.Normalize(table[M_TextGP.Find(table, index + 1)]);
     }
     private void AdvanceWord()
     {
@@ -201,6 +207,8 @@ public sealed class M_VoiceWordShooter : MonoBehaviour
         LastWord = LoadedWord;
         LastPower = Power;
         Shots++;
+        // 撃った側の単語だけを進める。リロード時に別の種類が選ばれても順番がずれない。
+        AdvanceWord();
         State = Phase.Empty;
         CancelVoice();
         if (fever) LoadNext();
@@ -211,7 +219,6 @@ public sealed class M_VoiceWordShooter : MonoBehaviour
     private void LoadNext()
     {
         ReloadUp();
-        AdvanceWord();
         State = Phase.Loaded;
         hint = "";
     }

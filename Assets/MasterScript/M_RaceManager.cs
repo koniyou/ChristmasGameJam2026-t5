@@ -22,7 +22,8 @@ public sealed class M_RaceManager : MonoBehaviour
     private readonly M_Exchange exchange = new M_Exchange();
     private M_BatonView baton;
     [Header("順位画像")]
-    [SerializeField] private Sprite firstSprite, secondSprite;
+    [Tooltip("順位が変わった時の回転時間（秒）")]
+    [Range(.15f, 1f)] public float rankSpinSeconds = .42f;
     [Header("コース上の位置。1周を 0〜1 で指定")]
     [Range(0, 1)] public float feverStart = .40f;
     [Range(0, 1)] public float feverEnd = .60f;
@@ -40,7 +41,7 @@ public sealed class M_RaceManager : MonoBehaviour
 
     private readonly Dictionary<M_TrackRunner,int> nextCheckpoints = new Dictionary<M_TrackRunner,int>();
     private M_LocalRelayManager relay;
-    private Image rankImage;
+    private M_RankDisplay rankDisplay;
     private TMP_Text lapText;
     private int[] legs;
     private float[] finishAt;
@@ -70,7 +71,11 @@ public sealed class M_RaceManager : MonoBehaviour
                         Physics.IgnoreCollision(a,b,true);
         }
         baton=new M_BatonView(playerRunner);
-        rankImage = GameObject.FindGameObjectWithTag("rank").GetComponent<Image>();
+        var art = Resources.Load<M_RelaySprites>("M_RelaySprites");
+        if (!art) Debug.LogError("[Master] Resources/M_RelaySprites.asset がありません。", this);
+        else if (art.reticle) relay.reticle = art.reticle;
+        var rankImage = GameObject.FindGameObjectWithTag("rank").GetComponent<Image>();
+        rankDisplay = new M_RankDisplay(rankImage, art);
         lapText = GameObject.FindGameObjectWithTag("rap").GetComponent<TMP_Text>();
         UpdateRanking();
     }
@@ -165,10 +170,9 @@ public sealed class M_RaceManager : MonoBehaviour
         float d = playerRunner.TotalDistance;
         for (int i = 1; i < players.Length; ++i)
             if (legs[i]==totalLaps ? finishAt[i] < finishAt[0] : players[i].TotalDistance > d) ++Rank;
+        rankDisplay.Draw(Rank, Time.deltaTime, rankSpinSeconds);
         if (lastLap == Lap && lastRank == Rank) return;
         lastLap = Lap; lastRank = Rank;
-        rankImage.sprite = Rank == 1 ? firstSprite : Rank == 2 ? secondSprite : null;
-        rankImage.enabled = rankImage.sprite != null;
         lapText.text = $"LAP {Lap}/{totalLaps}    {Rank} / {players.Length}";
     }
 }

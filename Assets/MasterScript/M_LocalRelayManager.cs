@@ -29,8 +29,13 @@ namespace MasterRelay
         [Range(10f, 180f)] public float aimSpeed = 64;
         [Range(0, 3)] public float targetHeight = .35f;
         public bool invertAimY;
-        [Tooltip("入力を離してから自動追尾に戻るまで。0 なら □ でのみ戻す")]
-        [Min(0)] public float followDelay = 1.2f;
+        [Header("照準アシスト")]
+        [Tooltip("スティックの微小な揺れを無視する範囲")]
+        [Range(0, .45f)] public float aimDeadZone = .12f;
+        [Tooltip("視点移動を止めてから吸着が始まるまでの秒数")]
+        [Range(0, .4f)] public float aimAssistDelay = .07f;
+        [Tooltip("自動で走者に向く速さ（度 / 秒）")]
+        [Range(30, 720)] public float aimAssistSpeed = 240f;
         [Header("Display / Controls")]
         public bool forceSplitScreen;
         [Tooltip("動作確認用。T でリザルトへスキップ")]
@@ -47,7 +52,9 @@ namespace MasterRelay
         public int BreathGrade => Time.time < gradeUntil ? grade : -1;
         public string Feedback => Time.time < noticeUntil ? notice : "";
         public M_RaceManager Race { get; private set; }
-        public int TargetIndex { get; private set; } = 1;
+        private readonly M_AimAssist assist = new M_AimAssist();
+        public int TargetIndex => assist.Index;
+        public M_TrackRunner LockedRunner => assist.Locked && !Breathing ? Race.Players[TargetIndex] : null;
         private int grade;
         private float breathStart, gradeUntil, noticeUntil;
         private string notice;
@@ -71,15 +78,16 @@ namespace MasterRelay
         private readonly M_RelayHud[] hud = new M_RelayHud[2];
         private MicrophoneTester mic;
         private int runnerIndex, lastPass = -1;
-        private float lastLook, warningUntil, oldScale;
-        private bool dual, swapped, paused, initialized, wasHeld, wasReload, focused = true;
+        private float warningUntil, oldScale;
+        private bool dual, swapped, paused, initialized, focused = true;
+        private KeyCode voiceKey;
+        private bool homeStraight;
         private bool blocked, oldBackground;
 #if !UNITY_EDITOR
         private bool activating;
 #endif
         private Vector2 aim;
-        private Quaternion freeView;
-        private bool manualView;
+        private bool cycleAim;
         private Font hudFont;
 
         private void Start()
@@ -152,8 +160,10 @@ namespace MasterRelay
             if (voice) { voice.CancelVoice(); voice.ReloadUp(); }
             if (driver) driver.Drive = Vector2.zero;
             blocked = true;
-            wasHeld = wasReload = false;
+            voiceKey = KeyCode.None;
             aim = Vector2.zero;
+            cycleAim = false;
+            assist.Reset();
         }
 
         private void RefreshDisplays()
@@ -225,14 +235,6 @@ namespace MasterRelay
             Wait(!inputs.Seats.Ready);
             if (!IsPlaying || Time.timeScale <= 0 || !Race.Running) return;
             Race.PrepareLanes();
-            M_Rules.Section phase = Race.Section;
-            bool cheer = phase == M_Rules.Section.Cheer;
-            if (voice.Cheer != cheer)
-            {
-                CancelInput();
-                manualView = false;
-            }
-            voice.Mode(cheer, phase != M_Rules.Section.Heckle);
             if (Breathing && presentation)
             {
                 bool previouslyPlaying=presentation.Playing;
@@ -246,7 +248,7 @@ namespace MasterRelay
                 {
                     Breathing=false;
                     blocked=true;
-                    manualView=false;
+                    assist.Reset();
                 }
             }
             if (InMinigame && SupportEnergy > readyAbove && grade != 6 && gradeUntil > 0 && Time.time >= gradeUntil)
@@ -254,11 +256,11 @@ namespace MasterRelay
                 if(presentation) presentation.Recover();
                 else Breathing=false;
                 blocked=true;
-                manualView=false;
+                assist.Reset();
             }
 
             M_RelayInput.Frame run = inputs.Read(runnerIndex);
-            M_RelayInput.Frame aid = inputs.Read(1 - runnerIndex,true,cheer && !Breathing);
+            M_RelayInput.Frame aid = inputs.Read(1 - runnerIndex, true);
             if (readyBefore) Race.BatonInput(run.baton,aid.baton);
             driver.Drive = new Vector2(run.stick.x, invertDriveY ? -run.stick.y : run.stick.y);
             // 移動中も新しい走者のスティックと双方のバトン入力は有効。
@@ -266,12 +268,12 @@ namespace MasterRelay
             // 参加・交代・切断時の押しっぱなしを、次の役割に持ち越さない。
             if (blocked)
             {
-                blocked = aid.held || aid.reload;
+                blocked = aid.anyHeld;
                 if (blocked || !readyBefore) return;
             }
             if (Breathing)
             {
-                if (aid.press && Time.time >= gradeUntil)
+                if (aid.breath && Time.time >= gradeUntil)
                 {
                     int gain = M_Rules.Score(Marker);
                     grade = gain == 25 ? 3 : gain == 20 ? 4 : gain == 15 ? 5 : 6;
@@ -281,19 +283,35 @@ namespace MasterRelay
                 }
                 return;
             }
-            aim = Vector2.ClampMagnitude(aid.stick, 1);
-            if (aid.center)
+            // 区間は自動装填とマウス用の初期選択にだけ使う。収音・装填中は選択を固定。
+            M_Rules.Section phase = Race.Section;
+            bool home = phase == M_Rules.Section.Cheer;
+            bool pressed = shooter.Ready && voiceKey == KeyCode.None && aid.pressed != KeyCode.None;
+            bool cheer = voice.Cheer;
+            if (pressed)
             {
-                if (!voice.Cheer) TargetIndex = TargetIndex % (Race.Players.Length - 1) + 1;
-                manualView = false; aim = Vector2.zero;
+                voiceKey = aid.pressed;
+                if (voiceKey != KeyCode.Mouse0) cheer = aid.cheerPressed;
             }
-            if (!shooter.Ready) return;
-            if (aid.press) voice.VoiceDown();
-            if (aid.release || (wasHeld && !aid.held)) voice.VoiceUp();
-            wasHeld = aid.held;
-            if (aid.reload && voice.State == M_VoiceWordShooter.Phase.Empty) voice.ReloadDown();
-            else if (wasReload) voice.ReloadUp();
-            wasReload = aid.reload;
+            else if (voiceKey == KeyCode.None && home != homeStraight) cheer = home;
+            homeStraight = home;
+            voice.Mode(cheer, phase == M_Rules.Section.Fever || (home && cheer));
+
+            cycleAim = aid.center;
+            aim = Vector2.ClampMagnitude(aid.stick, 1);
+            if (voiceKey == KeyCode.None) return;
+            if (pressed)
+            {
+                if (voice.State == M_VoiceWordShooter.Phase.Empty) voice.ReloadDown();
+                else voice.VoiceDown();
+            }
+            // 別ボタンの解放や同時押しで発射しない。装填が終わっても押し直すまで収音しない。
+            if (M_RelayInput.Released(voiceKey))
+            {
+                voice.VoiceUp();
+                voice.ReloadUp();
+                voiceKey = KeyCode.None;
+            }
         }
 
         private void LateUpdate()
@@ -312,40 +330,20 @@ namespace MasterRelay
         private void AimCamera()
         {
             Transform t = supportCamera.transform;
-            Vector3 eye=presentation ? presentation.Eye : t.position;
-            var look = voice.Cheer ? runner : Race.Players[TargetIndex];
-            float lead = 0;
-            Vector3 line = look.transform.position + Vector3.up * targetHeight - eye;
-            for(int k=0;k<2;k++)
-            {
-                lead=look.AtLine ? 0 : look.CurrentSpeed*look.Multiplier*line.magnitude/Mathf.Max(1,shooter.shootPower);
-                line=look.Ahead(Mathf.Min(lead, Mathf.Max(0,look.StopAt-look.TotalDistance))) + Vector3.up*targetHeight - eye;
-            }
+            Vector3 eye = presentation ? presentation.Eye : t.position;
             if (Breathing && presentation)
             {
-                presentation.Draw(line.sqrMagnitude>.001f?Quaternion.LookRotation(line):t.rotation);
+                // 深呼吸のカメラワーク中はアシストを停止。復帰アニメーションの終点だけを追従させる。
+                Vector3 line = Race.Players[TargetIndex].transform.position + Vector3.up * targetHeight - eye;
+                presentation.Draw(line.sqrMagnitude > .001f ? Quaternion.LookRotation(line) : t.rotation);
                 return;
             }
-            if (line.sqrMagnitude < .001f) return;
-            Quaternion follow = Quaternion.LookRotation(line);
-            if (aim.sqrMagnitude > .001f && IsPlaying)
-            {
-                Vector3 e = manualView ? freeView.eulerAngles : follow.eulerAngles;
-                float d = aimSpeed * Time.deltaTime;
-                float pitch = Mathf.DeltaAngle(0, e.x) + aim.y * d * (invertAimY ? 1 : -1);
-                freeView = Quaternion.Euler(Mathf.Clamp(pitch, -80, 80), e.y + aim.x * d, 0);
-                manualView = true;
-                lastLook = Time.time;
-            }
-            else if (manualView && followDelay > 0 && Time.time - lastLook > followDelay &&
-                voice.State != M_VoiceWordShooter.Phase.Listening)
-            {
-                freeView = Quaternion.RotateTowards(freeView, follow, 120f * Time.deltaTime);
-                if (Quaternion.Angle(freeView, follow) < .1f) manualView = false;
-            }
-            var desired=manualView ? freeView : follow;
-            if(presentation) presentation.Draw(desired);
-            else t.rotation=desired;
+            if (!IsPlaying || Time.deltaTime <= 0) return;
+            var desired = assist.Step(Race.Players, eye, targetHeight, t.rotation, aim, aimDeadZone,
+                aimSpeed, invertAimY, cycleAim, aimAssistDelay, aimAssistSpeed, Time.deltaTime);
+            cycleAim = false;
+            if (presentation) presentation.Draw(desired);
+            else t.rotation = desired;
         }
 
         public void PassBaton()
@@ -360,7 +358,7 @@ namespace MasterRelay
             runnerIndex ^= 1;
             shooter.Clear();
             voice.NewLeg();
-            manualView = false;
+            homeStraight = false;
             StartBreath(true);
             Route();
             DrawHud();
@@ -373,7 +371,6 @@ namespace MasterRelay
             if(presentation) presentation.Begin(afterPass);
             breathStart = Time.time;
             gradeUntil = 0;
-            manualView = false;
         }
         private void Fired(string word, int power)
         {
@@ -383,9 +380,11 @@ namespace MasterRelay
             SupportEnergy = Mathf.Max(0, SupportEnergy - M_Rules.VoiceCost(word.Length, power, costPerLetter, loudVoiceCost));
             if (SupportEnergy <= 0) StartBreath();
         }
-        public void Hit(M_TrackRunner who, bool cheer)
+        public void Hit(M_TrackRunner who, bool cheer, bool fromCom = false)
         {
-            notice = cheer ? "応援成功   加速！" : who.name + " に命中   減速！";
+            bool friend = who == runner;
+            notice = (fromCom ? "COMの野次！  " : friend == cheer ? "" : "誤射！  ") + (friend ? "味方" : who.name) +
+                (cheer ? " が加速！" : " が減速！");
             noticeUntil = Time.time + 1;
             onHit.Invoke();
         }

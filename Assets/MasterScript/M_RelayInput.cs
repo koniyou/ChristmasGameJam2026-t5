@@ -11,7 +11,9 @@ namespace MasterRelay
         public struct Frame
         {
             public Vector2 stick;
-            public bool press, release, held, reload, center, baton;
+            public bool center, baton, breath, anyHeld;
+            public KeyCode pressed;
+            public bool cheerPressed;
         }
 
         public readonly M_RelaySeats Seats = new M_RelaySeats();
@@ -27,7 +29,7 @@ namespace MasterRelay
 
         private static bool Down(Key k) => Input.GetKeyDown(k);
         private static bool Held(Key k) => Input.GetKey(k);
-        private static bool Up(Key k) => Input.GetKeyUp(k);
+        public static bool Released(Key key) => Input.GetKeyUp(key) || !Held(key);
         private static KeyCode Button(int port, int b)
         {
             int stride = (int)KeyCode.Joystick2Button0 - (int)KeyCode.Joystick1Button0;
@@ -89,7 +91,7 @@ namespace MasterRelay
 
         private void Lose(int index) { DeviceLost = true; Seats.Drop(index); }
 
-        public Frame Read(int slot, bool support=false, bool cheer=false)
+        public Frame Read(int slot, bool support=false)
         {
             var s = Seats[slot];
             if (!s.Ready) return default;
@@ -101,13 +103,15 @@ namespace MasterRelay
                 new Vector2(Input.GetAxisRaw(axisX[s.Id]), -Input.GetAxisRaw(axisY[s.Id]));
             var f = new Frame { stick=movement, baton=Down(baton) || (!one && s.Keyboard && Down(Key.KeypadEnter)) };
             if (!support) return f;
-            Key fire = s.Keyboard ? (cheer ? (one?Key.Q:Key.R) : (one?Key.E:Key.Space)) :
-                Button(s.Id, cheer ? s.Join : s.Heckle);
-            Key center = s.Keyboard ? (one?Key.C:Key.Slash) : Button(s.Id, s.Target);
-            f.held=Held(fire) || Input.GetMouseButton(0);
-            f.press=Down(fire) || Input.GetMouseButtonDown(0);
-            f.release=(Up(fire) || Input.GetMouseButtonUp(0)) && !f.held;
-            f.reload=f.held;
+            Key heckle = s.Keyboard ? (one ? Key.E : Key.Space) : Button(s.Id, s.Heckle);
+            Key cheer = s.Keyboard ? (one ? Key.Q : Key.R) : Button(s.Id, s.Join);
+            Key center = s.Keyboard ? (one ? Key.C : Key.Slash) : Button(s.Id, s.Target);
+            // どちらも毎フレーム読む。同時押しは野次を優先し、深呼吸は従来通り。
+            f.pressed = Down(heckle) ? heckle : Down(cheer) ? cheer :
+                Down(Key.Mouse0) ? Key.Mouse0 : Key.None;
+            f.cheerPressed = f.pressed == cheer;
+            f.breath = Down(heckle) || Down(Key.Mouse0);
+            f.anyHeld = Held(heckle) || Held(cheer) || Held(Key.Mouse0);
             f.center=Down(center) || Input.GetMouseButtonDown(1);
             f.stick += new Vector2(Input.GetAxisRaw("Mouse X"),Input.GetAxisRaw("Mouse Y"));
             return f;

@@ -11,10 +11,10 @@ public sealed class M_SupportView : MonoBehaviour
     public bool showMegaphone = true, showBody = true;
     [Header("一人称メガホン")]
     [Tooltip("カメラから見た吹き口の位置（m）。X は左右、Y は上下、Z は手前から奥")]
-    public Vector3 mouthOffset=new Vector3(.005f,-.144f,.12f);
+    public Vector3 mouthOffset=new Vector3(0f,-.147f,.35f);
     [Tooltip("正面を基準にした傾き。X 正で下、Y 正で右")]
-    public Vector3 megaphoneAngles=new Vector3(1.25f,7f,0);
-    [Range(.15f,.55f)] public float megaphoneLength=.34f;
+    public Vector3 megaphoneAngles=new Vector3(17f,0f,0f);
+    [Range(.15f,.55f)] public float megaphoneLength=.16f;
     [Header("発声中のランプ")]
     public Color lampColor=new Color(1,.075f,.028f);
     [Range(0,8)] public float lampIntensity=2.2f;
